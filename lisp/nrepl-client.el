@@ -1308,15 +1308,16 @@ been determined."
   (rx (or
        ;; standard
        (and "nREPL server started on port " (group-n 1 (+ (any "0-9"))))
-       ;; babashka
+       ;; babashka and ClojureCLR.  The host is matched greedily, as an
+       ;; IPv6 address like ::1 has colons of its own.
        (and "Started nREPL server at "
-            (group-n 2 (+? not-newline)) ":" (group-n 1 (+ (any "0-9"))))))
+            (group-n 2 (+ (not (any " \n")))) ":" (group-n 1 (+ (any "0-9"))))))
   "A regexp to search an nREPL's stdout for the address it is listening on.
 
 If it matches, the address components can be extracted using the following
 match groups:
 1  for the port, and
-2  for the host (babashka only).")
+2  for the host (babashka and ClojureCLR only).")
 
 (defun nrepl--process-plist-put (proc prop val)
   "Change value in PROC's plist of PROP to VAL.

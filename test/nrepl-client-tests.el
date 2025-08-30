@@ -159,6 +159,22 @@
                 :to-equal "1667")
         (expect (match-string 2 msg)
                 :to-equal "127.0.0.1")))
+  (it "babashka with more text after the address"
+      (let ((msg "Started nREPL server at 127.0.0.1:1667 (pid:42)\nFor more info visit: https://example.org:443"))
+        (expect (string-match nrepl-listening-inet-address-regexp msg)
+                :not :to-be nil)
+        (expect (match-string 1 msg)
+                :to-equal "1667")
+        (expect (match-string 2 msg)
+                :to-equal "127.0.0.1")))
+  (it "ClojureCLR on an IPv6 address"
+      (let ((msg "Started nREPL server at ::1:1667"))
+        (expect (string-match nrepl-listening-inet-address-regexp msg)
+                :not :to-be nil)
+        (expect (match-string 1 msg)
+                :to-equal "1667")
+        (expect (match-string 2 msg)
+                :to-equal "::1")))
     (it "shadow"
       (let ((msg "shadow-cljs - nREPL server started on port 50999"))
         (expect (string-match nrepl-listening-inet-address-regexp msg)

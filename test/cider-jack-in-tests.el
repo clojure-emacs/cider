@@ -333,7 +333,7 @@
 
 (describe "cider-jack-in-tools registry"
   (it "registers each built-in tool with command-var, params-var, and project-files"
-    (dolist (tool '(clojure-cli lein babashka shadow-cljs gradle nbb basilisp))
+    (dolist (tool '(clojure-cli lein babashka shadow-cljs gradle nbb basilisp clojure-clr-cli))
       (let ((spec (alist-get tool cider-jack-in-tools)))
         (expect spec :not :to-be nil)
         (expect (plist-get spec :command-var) :to-be-truthy)
@@ -368,6 +368,29 @@
   (it "returns params unchanged for basilisp"
     (expect (cider-inject-jack-in-dependencies "nrepl-server" 'basilisp)
             :to-equal "nrepl-server")))
+
+(describe "cider-inject-jack-in-dependencies (clojure-clr-cli)"
+  (it "puts clr.tools.nrepl in a -Sdeps option ahead of the params"
+    (let ((cider-clojure-clr-cli-nrepl-sha "abc123"))
+      (expect (cider-inject-jack-in-dependencies "-X clojure.tools.nrepl/start-server!"
+                                                 'clojure-clr-cli)
+              :to-equal (concat "-Sdeps "
+                                (shell-quote-argument
+                                 "{:deps {io.github.clojure/clr.tools.nrepl {:git/sha \"abc123\"}}}")
+                                " -X clojure.tools.nrepl/start-server!"))))
+
+  (it "leaves no trailing space when there are no params"
+    (expect (cider-clojure-clr-cli-jack-in-dependencies
+             nil '(("io.github.clojure/clr.tools.nrepl" "abc123")))
+            :not :to-match " \\'"))
+
+  (it "quotes the deps for PowerShell when that is the command"
+    (expect (cider-clojure-clr-cli-jack-in-dependencies
+             nil '(("io.github.clojure/clr.tools.nrepl" "abc123")) "powershell")
+            :to-equal (concat "-Sdeps "
+                              (cider--shell-quote-argument
+                               "{:deps {io.github.clojure/clr.tools.nrepl {:git/sha \"abc123\"}}}"
+                               "powershell")))))
 
 (describe "cider-inject-jack-in-dependencies (shadow-cljs)"
   :var (cider-jack-in-dependencies cider-jack-in-nrepl-middlewares)
@@ -414,10 +437,11 @@
 (describe "cider--identify-buildtools-present"
   (it "returns each tool whose project-files exist"
     (spy-on 'file-exists-p
-            :and-call-fake (lambda (f) (member f '("project.clj" "deps.edn"))))
+            :and-call-fake (lambda (f) (member f '("project.clj" "deps.edn" "deps-clr.edn"))))
     (let ((found (cider--identify-buildtools-present "/tmp/")))
       (expect found :to-contain 'lein)
       (expect found :to-contain 'clojure-cli)
+      (expect found :to-contain 'clojure-clr-cli)
       (expect found :not :to-contain 'gradle))))
 
 (describe "cider--gradle-jack-in-property"

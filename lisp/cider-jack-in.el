@@ -224,6 +224,31 @@ By default we favor the project-specific shadow-cljs over the system-wide."
   :safe #'stringp
   :package-version '(cider . "1.14.0"))
 
+(defcustom cider-clojure-clr-cli-command
+  "cljr"
+  "The command used to execute the ClojureCLR CLI (clr.core.cli)."
+  :type 'string
+  :group 'cider
+  :safe #'stringp
+  :package-version '(cider . "2.1.0"))
+
+(defcustom cider-clojure-clr-cli-parameters
+  "-X clojure.tools.nrepl/start-server! :port 0"
+  "Params passed to the ClojureCLR CLI to start an nREPL server via `cider-jack-in'.
+Port 0 has the server pick a free port, as its default is a fixed one."
+  :type 'string
+  :group 'cider
+  :safe #'stringp
+  :package-version '(cider . "2.1.0"))
+
+(defcustom cider-clojure-clr-cli-nrepl-sha "a6bf822a5f72ec613f703eaf95420758591f2437"
+  "The commit of clr.tools.nrepl injected on jack-in with ClojureCLR.
+It's a full SHA, as a git dependency needs one even when it names a tag."
+  :type 'string
+  :group 'cider
+  :safe #'stringp
+  :package-version '(cider . "2.1.0"))
+
 
 ;;; Jack-in defaults and toggles
 
@@ -242,7 +267,8 @@ explicitly to skip the auto-detection."
                  (const gradle)
                  (const babashka)
                  (const nbb)
-                 (const basilisp))
+                 (const basilisp)
+                 (const clojure-clr-cli))
   :group 'cider
   :safe #'symbolp
   :package-version '(cider . "0.9.0"))
@@ -263,6 +289,7 @@ command when there is no ambiguity."
                  (const babashka)
                  (const nbb)
                  (const basilisp)
+                 (const clojure-clr-cli)
                  (const :tag "Always ask" nil))
   :group 'cider
   :safe #'symbolp
@@ -703,6 +730,21 @@ Does so by concatenating PARAMS and DEPENDENCIES."
      " "
      params)))
 
+(defun cider-clojure-clr-cli-jack-in-dependencies (params dependencies &optional command)
+  "Create the ClojureCLR CLI jack-in dependencies.
+Does so by putting DEPENDENCIES, a list of (LIB SHA) pairs, in a -Sdeps
+option ahead of PARAMS.  COMMAND is the resolved jack-in command, used to
+handle PowerShell quoting."
+  (let* ((deps (format "{:deps {%s}}"
+                       (mapconcat (lambda (dep)
+                                    (format "%s {:git/sha \"%s\"}" (car dep) (cadr dep)))
+                                  (cider--dedupe-deps dependencies)
+                                  " ")))
+         (deps-quoted (cider--shell-quote-argument deps command)))
+    (if params
+        (format "-Sdeps %s %s" deps-quoted params)
+      (format "-Sdeps %s" deps-quoted))))
+
 (defun cider-add-clojure-dependencies-maybe (dependencies)
   "Return DEPENDENCIES with an added Clojure dependency if requested.
 See also `cider-jack-in-auto-inject-clojure'."
@@ -761,6 +803,14 @@ COMMAND is the resolved jack-in command, used to handle PowerShell quoting."
    params
    (cider-add-clojure-dependencies-maybe cider-jack-in-dependencies)
    (cider-jack-in-normalized-nrepl-middlewares)))
+
+(defun cider--clojure-clr-cli-inject-deps (params _project-type command)
+  "Inject CIDER deps into PARAMS for a ClojureCLR CLI project.
+COMMAND is the resolved jack-in command, used to handle PowerShell quoting."
+  (cider-clojure-clr-cli-jack-in-dependencies
+   params
+   `(("io.github.clojure/clr.tools.nrepl" ,cider-clojure-clr-cli-nrepl-sha))
+   command))
 
 (defun cider-inject-jack-in-dependencies (params project-type &optional command)
   "Return PARAMS with injected REPL dependencies for PROJECT-TYPE.
@@ -928,6 +978,13 @@ Throws an error if PROJECT-TYPE is unknown."
                              :params-var 'cider-basilisp-parameters
                              :project-files '("basilisp.edn")
                              :dispatch-prefix-arg 5)
+
+(cider-register-jack-in-tool 'clojure-clr-cli
+                             :command-var 'cider-clojure-clr-cli-command
+                             :params-var 'cider-clojure-clr-cli-parameters
+                             :project-files '("deps-clr.edn")
+                             :inject-fn #'cider--clojure-clr-cli-inject-deps
+                             :dispatch-prefix-arg 6)
 
 
 ;;; ClojureScript jack-in helpers
