@@ -136,6 +136,7 @@ candidates are, and what `completion-category-overrides' goes by."
     "bb.edn"           ; babashka
     "nbb.edn"          ; nbb
     "basilisp.edn"     ; Basilisp (Python)
+    "deps-clr.edn"     ; ClojureCLR CLI (clr.core.cli)
     )
   "Files indicating the root of a Clojure project.
 Used by `cider-project-dir' to locate the nearest enclosing build-tool
