@@ -25,3 +25,33 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: python3 scripts/check-docs-xrefs.py
+
+  # The site is built from doc/ by the docs.cider.mx repository, which rebuilds
+  # daily on its own. This asks for a rebuild right away once a doc change has
+  # landed and passed the check above.
+  rebuild-site:
+    name: Ask docs.cider.mx to rebuild
+    needs: xrefs
+    if: ${{ github.event_name == 'push' && github.repository == 'clojure-emacs/cider' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      # docs.cider.mx rebuilds on a "release" event, and with no tag in the
+      # payload that is all it does.
+      - name: Send a release event to clojure-emacs/docs.cider.mx
+        env:
+          # A fine-grained token with contents write access to
+          # clojure-emacs/docs.cider.mx, which sending it a repository
+          # dispatch requires.
+          GH_TOKEN: ${{ secrets.DOCS_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "No DOCS_DISPATCH_TOKEN secret, leaving it to the daily rebuild."
+            exit 0
+          fi
+          # The daily rebuild picks the change up anyway, so a token that has
+          # expired is worth a warning, not a red check on master.
+          if ! gh api repos/clojure-emacs/docs.cider.mx/dispatches -f event_type=release; then
+            echo "::warning::Couldn't ask docs.cider.mx to rebuild; check the DOCS_DISPATCH_TOKEN secret."
+          fi
