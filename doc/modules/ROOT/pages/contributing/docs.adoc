@@ -46,12 +46,11 @@ To check the generated site you can simply open `build/site/index.html` in your 
 
 == Deploying the Docs Site
 
-NOTE: The manual will be regenerated manually periodically by CIDER's Core Team.
-
 We're currently publishing the user manual to GitHub Pages.
-The deployment is handled by a GitHub Actions workflow that builds and deploys the
-documentation every time something is changed in the documentation site's repository.
-It can also be triggered manually if needed.
+The deployment is handled by a GitHub Actions workflow in the documentation site's
+repository. It builds and deploys the documentation once a day, every time
+something is changed in that repository, and when a change to `doc` lands on
+CIDER's `master`. It can also be triggered manually if needed.
 
 == Updating the Playbook
 
