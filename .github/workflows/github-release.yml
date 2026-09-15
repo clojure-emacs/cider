@@ -1,0 +1,93 @@
+name: Create GitHub Release
+
+on:
+  push:
+    # Releases (v2.1.0) and their prereleases (v2.1.0-alpha1, -beta1, -rc1).
+    # Anything else that starts with a "v" is not a release, like the -antora
+    # tags that only give the docs site a corrected copy of one.
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-alpha*"
+      - "v[0-9]+.[0-9]+.[0-9]+-beta*"
+      - "v[0-9]+.[0-9]+.[0-9]+-rc*"
+
+concurrency:
+  group: github-release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  create-release:
+    # Tags pushed to a fork don't make releases there.
+    if: ${{ github.repository == 'clojure-emacs/cider' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The release commit rolls the changelog before the tag is cut, so a
+      # release tag always carries a "## X.Y.Z (date)" section for its own
+      # version, and one that doesn't is a mistake to stop at. A prerelease
+      # usually has no section of its own yet, so it gets the unreleased one.
+      - name: Extract the release notes from the changelog
+        id: notes
+        run: |
+          section() {
+            awk -v heading="## $1 " '
+              !found && index($0, heading) == 1 { found = 1; next }
+              found && /^## / { exit }
+              found { print }
+            ' CHANGELOG.md
+          }
+          version="${GITHUB_REF_NAME#v}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          section "$version" > release-notes.md
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            case "$version" in
+              *-alpha*|*-beta*|*-rc*) section master > release-notes.md ;;
+            esac
+          fi
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            echo "::error::No changelog section found for ${version}"
+            exit 1
+          fi
+          cat release-notes.md
+
+      # A release that is already there is left as it is, so running this
+      # again, or pushing the tag of a release made by hand, changes nothing
+      # in it. That goes for its title too, which gets the codename of a major
+      # or minor release added by hand.
+      - name: Create GitHub Release
+        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
+        with:
+          tag: ${{ github.ref_name }}
+          name: CIDER ${{ steps.notes.outputs.version }}
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          bodyFile: release-notes.md
+          skipIfReleaseExists: true
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      # Adds the tag to docs.cider.mx's playbook, which publishes the docs of
+      # the release. Prereleases leave the docs alone.
+      - name: Publish the docs
+        if: ${{ !contains(github.ref_name, '-') }}
+        env:
+          # A fine-grained token with contents write access to
+          # clojure-emacs/docs.cider.mx, which sending it a repository
+          # dispatch requires.
+          GH_TOKEN: ${{ secrets.DOCS_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::No DOCS_DISPATCH_TOKEN secret, so the docs of ${GITHUB_REF_NAME} have to be published by hand."
+            exit 0
+          fi
+          gh api repos/clojure-emacs/docs.cider.mx/dispatches \
+            -f event_type=release \
+            -f "client_payload[project]=cider" \
+            -f "client_payload[tag]=${GITHUB_REF_NAME}"

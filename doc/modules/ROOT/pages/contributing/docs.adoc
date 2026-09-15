@@ -57,11 +57,14 @@ It can also be triggered manually if needed.
 
 The docs site only builds the release tags listed in its
 https://github.com/clojure-emacs/docs.cider.mx/blob/master/antora-playbook.yml[playbook].
-After cutting a CIDER release, run the site's
+Pushing a release tag (e.g. `v2.1.0`) takes care of that: the workflow that
+creates the GitHub release also asks the site's
 https://github.com/clojure-emacs/docs.cider.mx/actions/workflows/publish.yml[publish workflow]
-manually with `cider` and the new tag (e.g. `v2.1.0`). It adds the tag to the
-playbook and publishes the release's docs. A patch release replaces the docs of
-its minor version.
+to add the tag to the playbook and publish the release's docs. A patch release
+replaces the docs of its minor version. Prerelease tags leave the docs alone.
+
+If that didn't happen, run the publish workflow manually with `cider` and the
+new tag.
 
 There's nothing to change in `doc/antora.yml` for a release: the docs version
 comes from the tag (`v2.1.0` becomes `2.1`).
