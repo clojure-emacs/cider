@@ -631,6 +631,43 @@ Same for `jar:file:...!/' segments."
             file))
       result)))
 
+(defconst cider-docview--java-modifiers
+  '("public" "protected" "private" "abstract" "static" "final" "synchronized"
+    "native" "transient" "volatile" "interface" "enum" "annotation" "record")
+  "The Java modifiers the doc buffer shows, in the order Java writes them.")
+
+(defun cider-docview--format-modifiers (modifiers &optional arglists)
+  "Format MODIFIERS, the printed Clojure set of keywords `info' sends.
+Return them in the order Java source writes them, as in \"public static\",
+leaving out the ones Java leaves out, or nil if there is nothing to show.
+
+ARGLISTS are the member's annotated arglists, one per overload.  `info'
+sends the modifiers of one overload only, so when some overloads take
+`this' and others don't, as with a static and an instance method of the
+same name, there is nothing to show that is true of them all."
+  (when (and modifiers
+             (not (and (seq-some #'cider-docview--instance-arglist-p arglists)
+                       (not (seq-every-p #'cider-docview--instance-arglist-p arglists)))))
+    (let* ((words (split-string modifiers "[]#{}:, []+" t))
+           ;; Every interface is abstract and every enum final, which Java
+           ;; doesn't write, and it writes an annotation as `@interface'.
+           (words (cond ((member "annotation" words)
+                         (seq-difference words '("abstract" "interface")))
+                        ((member "interface" words) (remove "abstract" words))
+                        ((member "enum" words) (remove "final" words))
+                        (t words)))
+           (known (seq-filter (lambda (modifier) (member modifier words))
+                              cider-docview--java-modifiers)))
+      (when known
+        (string-join (mapcar (lambda (modifier)
+                               (if (equal modifier "annotation") "@interface" modifier))
+                             known)
+                     " ")))))
+
+(defun cider-docview--instance-arglist-p (arglist)
+  "Whether ARGLIST, an annotated arglist, is that of an instance method."
+  (string-match-p "\\[this[],]" arglist))
+
 (defun cider-docview-render-info (buffer info &optional compact for-tooltip)
   "Emit into BUFFER formatted INFO for the Clojure or Java symbol.
 Use a COMPACT format if specified, and FOR-TOOLTIP if specified."
@@ -640,6 +677,11 @@ Use a COMPACT format if specified, and FOR-TOOLTIP if specified."
          (depr    (nrepl-dict-get info "deprecated"))
          (macro   (nrepl-dict-get info "macro"))
          (special (nrepl-dict-get info "special-form"))
+         (protocol (when-let* ((protocol (nrepl-dict-get info "protocol")))
+                     (string-remove-prefix "#'" protocol)))
+         (modifiers (cider-docview--format-modifiers
+                     (nrepl-dict-get info "modifiers")
+                     (nrepl-dict-get info "annotated-arglists")))
          (builtin (nrepl-dict-get info "built-in")) ;; babashka specific
          (forms   (when-let* ((str (nrepl-dict-get info "forms-str")))
                     (split-string str "\n")))
@@ -677,6 +719,8 @@ Use a COMPACT format if specified, and FOR-TOOLTIP if specified."
                                 text)
                               (or sep "\n"))))
         (emit (if class java-name clj-name) 'font-lock-function-name-face)
+        (when modifiers
+          (emit modifiers 'font-lock-keyword-face))
         (when super
           (emit (concat "Extends: " (cider-font-lock-as 'java-mode super))))
         (when ifaces
@@ -704,6 +748,14 @@ Use a COMPACT format if specified, and FOR-TOOLTIP if specified."
           (emit "Special Form" 'font-lock-keyword-face))
         (when macro
           (emit "Macro" 'font-lock-variable-name-face))
+        (when protocol
+          (insert "Method of the protocol ")
+          (if for-tooltip
+              (insert protocol)
+            (insert-text-button protocol
+                                'type 'help-xref
+                                'help-function (apply-partially #'cider-doc-lookup protocol)))
+          (insert "\n"))
         (when builtin
           (emit "Built-in" 'font-lock-keyword-face))
         (when added
