@@ -48,13 +48,23 @@
   "Find the end position of the symbol at point, unless inside a string."
   (cdr (cider-completion--bounds-of-non-string-symbol-at-point)))
 
+(defun cider-completion--string-bounds ()
+  "Return the bounds of the contents of the string around point, or nil.
+A string that isn't closed ends at point."
+  (let* ((beg (save-excursion (beginning-of-defun-raw) (point)))
+         (ppss (parse-partial-sexp beg (point))))
+    (when (nth 3 ppss)
+      (let* ((start (nth 8 ppss))
+             (end (ignore-errors (1- (scan-sexps start 1)))))
+        (cons (1+ start) (if (and end (>= end (point))) end (point)))))))
+
 (defun cider-completion--point-in-balanced-list-p ()
   "Return non-nil if point is inside a balanced list.
 Point is left unchanged."
   (save-mark-and-excursion
     (condition-case _
         (progn
-          (up-list)
+          (up-list nil t)
           (check-parens)
           t)
       (scan-error nil)
@@ -88,7 +98,13 @@ form, with symbol at point replaced by __prefix__."
   (when (cider-completion--point-in-balanced-list-p)
     (save-excursion
       (let* ((pref-end (point))
-             (pref-start (or (cider-completion-symbol-start-pos) pref-end))
+             ;; A prefix inside a string counts here, unlike for the info
+             ;; context: the server completes resource names in strings,
+             ;; and those can hold any character, so the prefix is all of
+             ;; the string before point.
+             (pref-start (or (car (cider-completion--string-bounds))
+                             (cider-completion-symbol-start-pos)
+                             pref-end))
              (context (cider-defun-at-point))
              (_ (beginning-of-defun-raw))
              (expr-start (point)))

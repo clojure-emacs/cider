@@ -68,6 +68,7 @@ candidate's namespace."
     ("protocol" "p")
     ("protocol-function" "pf")
     ("record" "r")
+    ("resource" "rs")
     ("special-form" "s")
     ("static-field" "sf")
     ("static-method" "sm")
@@ -95,6 +96,7 @@ backend, and ABBREVIATION is a short form of that type."
     ("protocol" enum)
     ("protocol-function" enum-member)
     ("record" struct)
+    ("resource" file)
     ("special-form" keyword)
     ("static-field" field)
     ("static-method" interface)
@@ -219,13 +221,35 @@ metadata.  See Info node `(elisp) Programmed Completion'."
      ((eq (car-safe action) 'boundaries) nil)
      (t (complete-with-action action (funcall candidates-fn string) string pred)))))
 
+(defun cider-completion--in-resource-call-p ()
+  "Return non-nil if point is in a string passed to a `resource' call.
+That is the one place inside a string the server completes: it offers the
+resources of the project there."
+  (save-excursion
+    (when-let* ((string-start (nth 8 (syntax-ppss))))
+      (goto-char string-start)
+      (ignore-errors
+        (backward-up-list)
+        (when (eq (char-after) ?\()
+          (forward-char)
+          (when-let* ((head (thing-at-point 'symbol t)))
+            (string-match-p "\\(?:\\`\\|/\\)resource\\'" head)))))))
+
 (defun cider-complete-at-point ()
-  "Complete the symbol at point."
-  (when-let* ((bounds (or (bounds-of-thing-at-point 'symbol)
-                          (cons (point) (point))))
-              (bounds-string (buffer-substring (car bounds) (cdr bounds))))
+  "Complete the symbol at point.
+Inside a string only the argument of a `resource' call is completed, with
+the resources of the project.  A resource name can hold any character, so
+there all of the string is the thing to complete."
+  (let* ((in-string (cider-completion--string-bounds))
+         (bounds (or in-string
+                     (bounds-of-thing-at-point 'symbol)
+                     (cons (point) (point))))
+         (bounds-string (buffer-substring (car bounds) (cdr bounds))))
     (when (and (cider-connected-p)
-               (not (or (cider-in-string-p) (cider-in-comment-p))))
+               (not (cider-in-comment-p))
+               (or (not in-string)
+                   (and (cider-nrepl-op-supported-p "cider/complete")
+                        (cider-completion--in-resource-call-p))))
       (let* (last-bounds-string
              last-result
              (complete
@@ -238,16 +262,28 @@ metadata.  See Info node `(elisp) Programmed Completion'."
                 ;; ensures that it will not extend across different CIDER sessions.
                 (unless (string= bounds-string last-bounds-string)
                   (setq last-bounds-string bounds-string)
-                  (setq last-result (cider-complete bounds-string)))
+                  (setq last-result
+                        (if in-string
+                            ;; The other sources don't know the prefix sits
+                            ;; in a string and would offer vars for it.
+                            (seq-filter (lambda (candidate)
+                                          (equal (get-text-property 0 'type candidate)
+                                                 "resource"))
+                                        (cider-complete bounds-string))
+                          (cider-complete bounds-string))))
                 last-result)))
-        (list (car bounds) (cdr bounds)
-              (cider--completion-table complete)
-              :annotation-function #'cider-annotate-symbol
-              :affixation-function #'cider-affixate-symbol
-              :company-kind #'cider-company-symbol-kind
-              :company-doc-buffer #'cider-create-compact-doc-buffer
-              :company-location #'cider-company-location
-              :company-docsig #'cider-company-docsig)))))
+        (append
+         (list (car bounds) (cdr bounds)
+               (cider--completion-table complete)
+               :annotation-function #'cider-annotate-symbol
+               :affixation-function #'cider-affixate-symbol
+               :company-kind #'cider-company-symbol-kind
+               :company-doc-buffer #'cider-create-compact-doc-buffer
+               :company-location #'cider-company-location
+               :company-docsig #'cider-company-docsig)
+         ;; A string that names no resource is left to whatever else
+         ;; completes in strings, such as file names.
+         (when in-string '(:exclusive no)))))))
 
 (defun cider-completion-flush-caches ()
   "Force Compliment to refill its caches.
