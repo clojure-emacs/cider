@@ -66,6 +66,101 @@
                 :to-equal '((cider (styles basic flex)
                                    (cycle t))))))))
 
+(describe "cider-completion--parse-candidate-map"
+  (it "keeps what the server said about the candidate as text properties"
+    (let ((candidate (cider-completion--parse-candidate-map
+                      (nrepl-dict "candidate" "map" "type" "function" "ns" "clojure.core"
+                                  "arglists" '("[f]" "[f coll]")))))
+      (expect candidate :to-equal "map")
+      (expect (get-text-property 0 'type candidate) :to-equal "function")
+      (expect (get-text-property 0 'ns candidate) :to-equal "clojure.core")
+      (expect (get-text-property 0 'arglists candidate) :to-equal '("[f]" "[f coll]"))))
+
+  (it "leaves out the properties the server didn't send"
+    (let ((candidate (cider-completion--parse-candidate-map
+                      (nrepl-dict "candidate" ":foo" "type" "keyword"))))
+      (expect (get-text-property 0 'arglists candidate) :to-be nil))))
+
+(describe "cider-sync-request:complete"
+  (it "asks for the arglists of the candidates"
+    (spy-on 'cider-current-ns :and-return-value "user")
+    (spy-on 'cider-current-repl :and-return-value nil)
+    (spy-on 'cider-nrepl-sync-request :and-return-value (nrepl-dict "completions" nil))
+    (cider-sync-request:complete "ma" "nil")
+    (let ((request (car (spy-calls-args-for 'cider-nrepl-sync-request 0))))
+      (expect (lax-plist-get request "extra-metadata")
+              :to-equal '("arglists")))))
+
+(describe "cider-company-docsig"
+  (it "uses the arglists that came with the candidate, without a request"
+    (spy-on 'cider-nrepl-sync-request)
+    (spy-on 'cider-nrepl-op-supported-p :and-return-value t)
+    (let ((candidate (cider-completion--parse-candidate-map
+                      (nrepl-dict "candidate" "str/join" "type" "function"
+                                  "ns" "clojure.string"
+                                  "arglists" '("[coll]" "[separator coll]")))))
+      (expect (substring-no-properties (cider-company-docsig candidate))
+              :to-equal "clojure.string/join: ([coll] [separator coll])")
+      (expect 'cider-nrepl-sync-request :not :to-have-been-called)))
+
+  (it "gives a macro the face eldoc gives it"
+    (let ((face (lambda (type)
+                  (let ((docsig (cider-company-docsig
+                                 (propertize "thing" 'type type 'ns "user"
+                                             'arglists '("[x]")))))
+                    (get-text-property (string-match "thing" docsig) 'face docsig)))))
+      (expect (funcall face "macro") :to-be 'font-lock-keyword-face)
+      (expect (funcall face "function") :to-be 'font-lock-function-name-face)))
+
+  (it "keeps the properties of the candidate out of the signature"
+    (let ((docsig (cider-company-docsig
+                   (propertize "thing" 'type "function" 'arglists '("[x]")))))
+      (expect docsig :to-equal "thing: ([x])")
+      (expect (get-text-property 0 'arglists docsig) :to-be nil)))
+
+  (it "asks eldoc about the macros documented as special forms"
+    (spy-on 'cider-nrepl-op-supported-p :and-return-value t)
+    (spy-on 'cider-eldoc-info :and-return-value
+            '("ns" "clojure.core" "symbol" "let"
+              "arglists" (("let" "[bindings*]" "exprs*")) "type" "special-form"))
+    (expect (substring-no-properties
+             (cider-company-docsig
+              (propertize "let" 'type "macro" 'ns "clojure.core"
+                          'arglists '("[bindings & body]"))))
+            :to-equal "clojure.core/let: ([let [bindings*] exprs*])")
+    ;; A `let' from anywhere else is an ordinary macro.
+    (expect (substring-no-properties
+             (cider-company-docsig
+              (propertize "let" 'type "macro" 'ns "my.core"
+                          'arglists '("[bindings & body]"))))
+            :to-equal "my.core/let: ([bindings & body])"))
+
+  (it "asks cider-nrepl's eldoc when the candidate has no arglists"
+    (spy-on 'cider-nrepl-op-supported-p :and-call-fake
+            (lambda (op &rest _) (equal op "cider/eldoc")))
+    (spy-on 'cider-eldoc-info :and-return-value
+            '("ns" "clojure.core" "symbol" "inc" "arglists" (("x")) "type" "function"))
+    (expect (substring-no-properties (cider-company-docsig "inc"))
+            :to-equal "clojure.core/inc: ([x])"))
+
+  (it "falls back to nREPL's lookup op when cider-nrepl isn't there"
+    (spy-on 'cider-nrepl-op-supported-p :and-call-fake
+            (lambda (op &rest _) (equal op "lookup")))
+    (spy-on 'cider-sync-request:lookup :and-return-value
+            (nrepl-dict "ns" "clojure.core" "name" "inc" "arglists-str" "([x])"))
+    (expect (substring-no-properties (cider-company-docsig "inc"))
+            :to-equal "clojure.core/inc: ([x])")
+    ;; A frontend asks whenever the selection moves, so it can't block.
+    (expect 'cider-sync-request:lookup
+            :to-have-been-called-with "inc" nil 'abort-on-input))
+
+  (it "has no signature for something lookup knows no arglists for"
+    (spy-on 'cider-nrepl-op-supported-p :and-call-fake
+            (lambda (op &rest _) (equal op "lookup")))
+    (spy-on 'cider-sync-request:lookup :and-return-value
+            (nrepl-dict "ns" "clojure.core" "name" "*out*" "arglists-str" ""))
+    (expect (cider-company-docsig "*out*") :to-be nil)))
+
 (describe "cider-affixate-symbol"
   (it "returns (candidate prefix suffix) triples carrying type/ns"
     (let* ((cand (propertize "map" 'type "function" 'ns "clojure.core"))

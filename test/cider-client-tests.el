@@ -369,7 +369,17 @@
     (spy-on 'cider-nrepl-sync-request :and-return-value (nrepl-dict "info" (nrepl-dict)))
     (cider-sync-request:lookup "foo")
     (expect 'cider-nrepl-sync-request :to-have-been-called-with
-            '("op" "lookup" "ns" "user" "sym" "foo") :connection 'fake-conn)))
+            '("op" "lookup" "ns" "user" "sym" "foo")
+            :connection 'fake-conn :abort-on-input nil))
+
+  (it "gives up on user input when asked to, and returns nil then"
+    (spy-on 'cider-current-repl :and-return-value 'fake-conn)
+    (spy-on 'cider-current-ns :and-return-value "user")
+    (spy-on 'cider-nrepl-sync-request :and-return-value nil)
+    (expect (cider-sync-request:lookup "foo" nil 'abort-on-input) :to-be nil)
+    (expect 'cider-nrepl-sync-request :to-have-been-called-with
+            '("op" "lookup" "ns" "user" "sym" "foo")
+            :connection 'fake-conn :abort-on-input 'abort-on-input)))
 
 (describe "cider-load-file-request"
   (it "includes the print settings so cider-print-quota is enforced"
