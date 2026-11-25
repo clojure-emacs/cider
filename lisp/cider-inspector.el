@@ -348,7 +348,8 @@ names the same target across CIDER's menus."
     ("d" "Defun at point" cider-inspect-defun-at-point)]
    ["Inspect"
     ("r" "Last result" cider-inspect-last-result)
-    (":" "An expression you type" cider-inspect-expr)]])
+    (":" "An expression you type" cider-inspect-expr)
+    ("=" "How two expressions differ" cider-inspect-diff)]])
 
 (defvar cider-inspector-location-stack nil
   "A stack used to save point locations in inspector buffers.
@@ -369,6 +370,32 @@ current buffer's namespace."
       (cider-inspector--render-value result :next-inspectable))))
 
 (defvar cider-repl-prompt-function)
+
+;;;###autoload
+(defun cider-inspect-diff (expr1 expr2 ns)
+  "Evaluate EXPR1 and EXPR2 in NS and inspect how their values differ.
+The inspector shows the two values as one structure with the places where
+they differ marked, and there `cider-inspector-toggle-only-diff' hides the
+parts that are the same.  Two collections are compared element by element
+only if they are of the same class; a vector and a list, say, are shown as
+one difference.  Equal values are shown as the value itself.
+
+The values are compared with `=' first, which never returns for two
+infinite sequences.
+
+Interactively, the expressions are read from the minibuffer, and NS is the
+current buffer's namespace.  It takes a Clojure REPL, as the comparing is
+done by Orchard."
+  (interactive (list (cider-read-from-minibuffer "Diff expression: " (cider-sexp-at-point))
+                     (cider-read-from-minibuffer "Against expression: ")
+                     (cider-current-ns)))
+  (when (or (string-blank-p expr1) (string-blank-p expr2))
+    (user-error "Comparing takes two expressions"))
+  (when (eq (cider-repl-type (cider-current-repl 'infer 'ensure)) 'cljs)
+    (user-error "Comparing two values takes a Clojure REPL"))
+  ;; Each expression is on a line of its own, so that a comment ending one
+  ;; of them comments out nothing else.
+  (cider-inspect-expr (format "(orchard.inspect/diff\n%s\n%s\n)" expr1 expr2) ns))
 
 (defun cider-inspect-expr-from-inspector ()
   "Run `cider-inspect-expr' in a way that's suitable from the Inspector itself.
