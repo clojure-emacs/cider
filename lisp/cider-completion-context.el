@@ -80,16 +80,15 @@ the current symbol at point."
       (let* ((pref-start (cider-completion-symbol-start-pos))
              (context (cider-defun-at-point))
              (end (cider-completion-symbol-end-pos))
-             (_ (beginning-of-defun-raw))
-             (expr-start (point))
-             (_ (if (derived-mode-p 'cider-repl-mode)
-                    (goto-char (point-max))
-                  (end-of-defun)))
-             (expr-end (point)))
-        (string-remove-suffix "\n"
-                              (concat (when pref-start (substring context 0 (- pref-start expr-start)))
-                                      "__prefix__"
-                                      (substring context (- (- expr-end end)))))))))
+             (bounds (cider-defun-at-point 'bounds))
+             (expr-start (car bounds))
+             (expr-end (cadr bounds)))
+        ;; The form has to start before the symbol to say anything about it.
+        (when (or (null pref-start) (< expr-start pref-start))
+          (string-remove-suffix "\n"
+                                (concat (when pref-start (substring context 0 (- pref-start expr-start)))
+                                        "__prefix__"
+                                        (substring context (- (- expr-end end))))))))))
 
 (defun cider-completion-get-context-at-point ()
   "Extract the context at point.
@@ -106,11 +105,17 @@ form, with symbol at point replaced by __prefix__."
                              (cider-completion-symbol-start-pos)
                              pref-end))
              (context (cider-defun-at-point))
-             (_ (beginning-of-defun-raw))
-             (expr-start (point)))
-        (concat (substring context 0 (- pref-start expr-start))
-                "__prefix__"
-                (substring context (- pref-end expr-start)))))))
+             ;; The start of that very text, which is not where
+             ;; `beginning-of-defun-raw' lands inside a `comment' form or
+             ;; after a reader conditional or metadata.
+             (expr-start (car (cider-defun-at-point 'bounds))))
+        ;; The form picked can be one that starts at the prefix or after
+        ;; it, such as the next one on the line.  That is no context.
+        (when (and (< expr-start pref-start)
+                   (<= (- pref-end expr-start) (length context)))
+          (concat (substring context 0 (- pref-start expr-start))
+                  "__prefix__"
+                  (substring context (- pref-end expr-start))))))))
 
 (defun cider-completion-get-context (&optional info)
   "Extract context depending (maybe of INFO type).
