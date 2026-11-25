@@ -264,7 +264,26 @@ without memorizing the keys.  The sub-keys match the regular
   (set-syntax-table clojure-mode-syntax-table)
   (setq-local electric-indent-chars nil)
   (setq-local sesman-system 'CIDER)
+  (add-hook 'kill-buffer-hook #'cider-inspector--release-value nil t)
   (visual-line-mode 1))
+
+(defun cider-inspector--release-value ()
+  "Have the server let go of the value the inspector was showing.
+Until told otherwise its session holds on to the value and to every value
+on the way to it, however large they are.  Meant for `kill-buffer-hook':
+with the buffer gone there is nothing left to navigate.  A renamed or
+cloned inspector buffer is left alone, as the value on the server belongs
+to whatever `cider-inspector-buffer' shows now.
+
+Only the session the buffer last showed a value from is told, and the
+value stays alive for as long as something else refers to it, the REPL's
+`*1', `*2' and `*3' included."
+  (ignore-errors
+    (when (and (equal (buffer-name) cider-inspector-buffer)
+               (cider-connected-p)
+               (cider-nrepl-op-supported-p "cider/inspect-clear"))
+      ;; Nothing reads the reply, so the request mustn't stay pending.
+      (cider-nrepl-send-unhandled-request '("op" "cider/inspect-clear")))))
 
 (defun cider-inspector--highlight-diff-tags ()
   "Apply distinctive face to #± by manually walking through buffer.
@@ -677,7 +696,12 @@ from stack), `:next-inspectable' (move point to next inspectable object)."
 (cl-defun cider-inspector-render (buffer str &key font-size truncate-lines-defined truncate-lines-p)
   "Render STR in BUFFER."
   (with-current-buffer buffer
-    (cider-inspector-mode)
+    ;; Turning the mode on again drops the pin to the REPL the value came
+    ;; from, which the buffer's own requests go by.
+    (let ((repl cider--pinned-repl-buffer))
+      (cider-inspector-mode)
+      (when repl
+        (setq-local cider--pinned-repl-buffer repl)))
     (when font-size
       (text-scale-set font-size))
     (when truncate-lines-defined
