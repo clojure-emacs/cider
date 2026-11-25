@@ -939,6 +939,7 @@ CONTEXT represents a completion context for compliment."
                                     "prefix" ,prefix
                                     "context" ,context
                                     "sort-order" "by-name"
+                                    "extra-metadata" ("arglists")
                                     ,@(when cider-enhanced-cljs-completion-p '("enhanced-cljs-completion?" "t")))
                                   (cider-nrepl-sync-request :connection (cider-current-repl)
                                                            :abort-on-input 'abort-on-input))))
@@ -985,13 +986,16 @@ This positional form is kept for backward compatibility; new code should
 prefer the keyword-argument `cider-info-request'."
   (cider-info-request :sym symbol :class class :member member :context context))
 
-(defun cider-sync-request:lookup (symbol &optional lookup-fn)
-  "Send \"lookup\" op request with parameters SYMBOL and LOOKUP-FN."
+(defun cider-sync-request:lookup (symbol &optional lookup-fn abort-on-input)
+  "Send \"lookup\" op request with parameters SYMBOL and LOOKUP-FN.
+With ABORT-ON-INPUT non-nil, give up and return nil as soon as there is
+user input."
   (let ((var-info (thread-first `("op" "lookup"
                                   "ns" ,(cider-current-ns)
                                   ,@(when symbol `("sym" ,symbol))
                                   ,@(when lookup-fn `("lookup-fn" ,lookup-fn)))
-                                (cider-nrepl-sync-request :connection (cider-current-repl)))))
+                                (cider-nrepl-sync-request :connection (cider-current-repl)
+                                                          :abort-on-input abort-on-input))))
     (if (member "lookup-error" (nrepl-dict-get var-info "status"))
         nil
       (nrepl-dict-get var-info "info"))))

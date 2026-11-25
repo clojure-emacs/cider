@@ -203,6 +203,12 @@ without needing to hit an extra key, please customize:
 
 === Documentation display configuration
 
+The signature a frontend shows for the selected candidate (the echo area line
+of `company-mode`, `corfu-echo-mode`) arrives together with the candidates for
+functions and macros, so moving through those doesn't take a request per
+candidate. Anything else (a special form, a Java method) still takes one.
+Without `cider-nrepl` the signature comes from nREPL's `lookup` op.
+
 Regardless of the frontend you use, the following CIDER configuration options
 affect the documentation shown while completing:
 
