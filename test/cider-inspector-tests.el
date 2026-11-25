@@ -352,6 +352,79 @@
                 (cadr (memq :command (flatten-tree suffix))))
               :to-be 'cider-inspect-diff))))
 
+(describe "cider-inspector--release-value"
+  :var (kill-inspector)
+  (before-each
+    (spy-on 'cider-nrepl-send-unhandled-request)
+    ;; `with-temp-buffer' buffers run no hooks, so use a regular one.
+    (setq kill-inspector (lambda ()
+                           (let ((buffer (generate-new-buffer cider-inspector-buffer)))
+                             (with-current-buffer buffer
+                               (cider-inspector-mode))
+                             (kill-buffer buffer)))))
+
+  (it "clears the server's inspector when the inspector buffer is killed"
+    (spy-on 'cider-connected-p :and-return-value t)
+    (spy-on 'cider-nrepl-op-supported-p :and-return-value t)
+    (funcall kill-inspector)
+    (expect 'cider-nrepl-send-unhandled-request :to-have-been-called-times 1)
+    (expect (car (spy-calls-args-for 'cider-nrepl-send-unhandled-request 0))
+            :to-equal '("op" "cider/inspect-clear")))
+
+  (it "leaves no request pending, as nothing waits for the reply"
+    (spy-on 'cider-connected-p :and-return-value t)
+    (spy-on 'cider-nrepl-op-supported-p :and-return-value t)
+    (spy-on 'cider-nrepl-send-unhandled-request :and-call-through)
+    (with-temp-buffer
+      (let ((connection (current-buffer)))
+        (setq-local nrepl-pending-requests (make-hash-table :test 'equal)
+                    nrepl-completed-requests (make-hash-table :test 'equal))
+        (spy-on 'cider-current-repl :and-return-value connection)
+        (spy-on 'nrepl-send-request :and-call-fake
+                (lambda (_request callback _connection)
+                  (puthash "7" callback nrepl-pending-requests)
+                  "7"))
+        (funcall kill-inspector)
+        (expect (hash-table-count nrepl-pending-requests) :to-equal 0))))
+
+  (it "sends nothing to a server without the op"
+    (spy-on 'cider-connected-p :and-return-value t)
+    (spy-on 'cider-nrepl-op-supported-p :and-return-value nil)
+    (funcall kill-inspector)
+    (expect 'cider-nrepl-send-unhandled-request :not :to-have-been-called))
+
+  (it "leaves the server alone when a renamed copy is killed"
+    (spy-on 'cider-connected-p :and-return-value t)
+    (spy-on 'cider-nrepl-op-supported-p :and-return-value t)
+    (let ((buffer (generate-new-buffer "*kept-inspection*")))
+      (with-current-buffer buffer
+        (cider-inspector-mode))
+      (kill-buffer buffer))
+    (expect 'cider-nrepl-send-unhandled-request :not :to-have-been-called))
+
+  (it "sends nothing without a connection"
+    (spy-on 'cider-connected-p :and-return-value nil)
+    (funcall kill-inspector)
+    (expect 'cider-nrepl-send-unhandled-request :not :to-have-been-called))
+
+  (it "never gets in the way of killing the buffer"
+    (spy-on 'cider-connected-p :and-throw-error 'error)
+    (expect (funcall kill-inspector) :to-be t)))
+
+(describe "cider-inspector-render"
+  (it "keeps the buffer pinned to the REPL its value came from"
+    (with-temp-buffer
+      (let ((repl (current-buffer))
+            (inspector (generate-new-buffer " *inspector-pin*")))
+        (unwind-protect
+            (progn
+              (with-current-buffer inspector
+                (setq-local cider--pinned-repl-buffer repl))
+              (cider-inspector-render inspector "(\"x\")")
+              (expect (buffer-local-value 'cider--pinned-repl-buffer inspector)
+                      :to-be repl))
+          (kill-buffer inspector))))))
+
 (describe "cider-inspector-render*"
   (it "Produces a well-known string without errors"
     (expect
