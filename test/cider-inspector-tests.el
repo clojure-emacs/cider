@@ -317,6 +317,41 @@
       (cider-inspect-last-sexp)
       (expect 'cider-inspect-expr :to-have-been-called-with "(+ 1 2)" "user"))))
 
+(describe "cider-inspect-diff"
+  (before-each
+    (spy-on 'cider-inspect-expr)
+    (spy-on 'cider-current-repl :and-return-value 'repl)
+    (spy-on 'cider-repl-type :and-return-value 'clj))
+
+  (it "inspects orchard's diff of the two expressions"
+    (cider-inspect-diff "{:a 1}" "(merge m {:a 2})" "my.ns")
+    (expect 'cider-inspect-expr :to-have-been-called-with
+            "(orchard.inspect/diff\n{:a 1}\n(merge m {:a 2})\n)" "my.ns"))
+
+  (it "keeps a comment at the end of an expression to its own line"
+    (cider-inspect-diff "{:a 1} ; before" "{:a 2} ; after" "my.ns")
+    (expect (read (car (spy-calls-args-for 'cider-inspect-expr 0)))
+            :to-equal '(orchard.inspect/diff {:a 1} {:a 2})))
+
+  (it "wants both expressions"
+    (expect (cider-inspect-diff "{:a 1}" " " "my.ns") :to-throw 'user-error)
+    (expect (cider-inspect-diff "" "{:a 1}" "my.ns") :to-throw 'user-error)
+    (expect 'cider-inspect-expr :not :to-have-been-called))
+
+  (it "refuses to run in a ClojureScript REPL, which has no Orchard"
+    (spy-on 'cider-repl-type :and-return-value 'cljs)
+    (expect (cider-inspect-diff "{:a 1}" "{:a 2}" "my.ns") :to-throw 'user-error)
+    (expect 'cider-inspect-expr :not :to-have-been-called))
+
+  (it "is on the inspect menu"
+    ;; The shape of the spec `transient-get-suffix' returns differs between
+    ;; transient versions, so search it flattened.
+    (let ((suffix (transient-get-suffix 'cider-inspect-menu "=")))
+      (expect (if (eieio-object-p suffix)
+                  (oref suffix command)
+                (cadr (memq :command (flatten-tree suffix))))
+              :to-be 'cider-inspect-diff))))
+
 (describe "cider-inspector-render*"
   (it "Produces a well-known string without errors"
     (expect
