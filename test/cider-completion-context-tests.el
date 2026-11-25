@@ -59,6 +59,15 @@
     (with-clojure-buffer "(.foo bar |)"
       (expect (cider-completion-get-context) :to-equal "(.foo bar __prefix__)")))
 
+  (it "Marks the prefix in the right place when the form is wrapped"
+    (with-clojure-buffer "(comment\n  (.foo bar |))"
+      (expect (cider-completion-get-context) :to-equal "(.foo bar __prefix__)"))
+    (with-clojure-buffer "#?(:clj (foo ba|r))"
+      (expect (cider-completion-get-context) :to-equal "#?(:clj (foo __prefix__r))")
+      (expect (cider-completion-get-context :info) :to-equal "#?(:clj (foo __prefix__))"))
+    (with-clojure-buffer "^:dev (def x (foo ba|r))"
+      (expect (cider-completion-get-context) :to-equal "^:dev (def x (foo __prefix__r))")))
+
   (it "Marks a prefix inside a string"
     (with-clojure-buffer "(io/resource \"templates/in|\")"
       (expect (cider-completion-get-context) :to-equal "(io/resource \"__prefix__\")"))
@@ -70,4 +79,13 @@
       (expect (cider-completion-get-context) :to-equal "(io/resource \"__prefix__\")"))
     (with-clojure-buffer "(io/resource \"my| dir/fi\")"
       (expect (cider-completion-get-context)
-              :to-equal "(io/resource \"__prefix__ dir/fi\")"))))
+              :to-equal "(io/resource \"__prefix__ dir/fi\")")))
+
+  (it "Has no context when the form picked doesn't start before the prefix"
+    (with-clojure-buffer "(comment\n  (aaaa) | (bbbb))"
+      (expect (cider-completion-get-context) :to-equal "nil"))
+    (with-clojure-buffer "(a)\n\n(foo ba|r) (baz)"
+      (expect (cider-completion-get-context) :to-equal "nil"))
+    (with-clojure-buffer "(comment xy|z)"
+      (expect (cider-completion-get-context) :to-equal "nil")
+      (expect (cider-completion-get-context :info) :to-equal "nil"))))
