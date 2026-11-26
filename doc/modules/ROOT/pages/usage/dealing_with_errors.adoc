@@ -105,7 +105,7 @@ If you wish to reuse `+*cider-error*+`'s window instead, please configure:
 ----
 
 TIP: If you have customized this setting, when you have navigated to a given source file,
-you can navigate back to `+*cider-error*+` with kbd:[C-x <left>] (`previous-buffer`) or kbd:[M-,] (`xref-pop-marker-stack`).
+you can navigate back to `+*cider-error*+` with kbd:[C-x <left>] (`previous-buffer`) or kbd:[M-,] (`xref-go-back`).
 
 == Navigating Stacktraces
 

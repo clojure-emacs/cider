@@ -91,11 +91,11 @@ invoked from the menu.
 You can set `cider-print-quota` to limit the number of bytes that will be
 returned by any printing operation. This defaults to one megabyte, and can be
 set to `nil` if no limit is desired. Note well that if no quota is set some
-printing operations may never terminate -- you can still use `cider-interrupt` to
+printing operations may never terminate - you can still use `cider-interrupt` to
 halt them.
 
 Your configured printing function might also support limiting the length and
-depth of printed objects -- either using `+clojure.core/*print-length*+` and
+depth of printed objects - either using `+clojure.core/*print-length*+` and
 `+clojure.core/*print-level*+` or in the provided <<print-options,options map>>.
 
 == Print options

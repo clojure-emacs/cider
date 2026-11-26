@@ -68,8 +68,7 @@ namespace. Here is an example function that will do exactly that:
 ----
 (defun cider-repl-prompt-show-two (namespace)
   "Return a prompt string with the last 2 segments of NAMESPACE."
-  (let ((names (reverse (subseq (reverse (split-string namespace "\\.")) 0 2))))
-    (concat (car names) "." (cadr names) "> ")))
+  (concat (string-join (last (split-string namespace "\\.") 2) ".") "> "))
 ----
 
 == TAB Completion
@@ -109,12 +108,12 @@ and kbd:[C-Return] send the form off for evaluation.
 Prior to version 0.21.0, the REPL buffer would be automatically re-centered
 whenever any output was printed, so that the prompt was on the bottom line of
 the window, displaying the maximum possible amount of output above it. This is
-no longer the default behavior -- you can now replicate it by setting the
+no longer the default behavior - you can now replicate it by setting the
 built-in option `scroll-conservatively`, for example:
 
 [source,lisp]
 ----
-(add-hook 'cider-repl-mode-hook '(lambda () (setq scroll-conservatively 101)))
+(add-hook 'cider-repl-mode-hook (lambda () (setq-local scroll-conservatively 101)))
 ----
 
 == Display Output Preceding the REPL Window Boundaries
@@ -196,7 +195,7 @@ section of your Leiningen project configuration:
 
 [source,clojure]
 ----
-:repl-options {:init-ns 'my-ns}
+:repl-options {:init-ns my-ns}
 ----
 
 == Customize the REPL Buffer's Name
