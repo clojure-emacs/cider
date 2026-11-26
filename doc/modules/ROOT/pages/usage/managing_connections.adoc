@@ -191,7 +191,7 @@ project, then the session linked to the directory is the current session. Thus,
 again, there is no ambiguity.
 
 By default https://github.com/vspinu/sesman[Sesman] allows multiple simultaneous links to projects and
-directories, but only one link per buffer. See `sesman-single-link-contexts` if
+directories, but only one link per buffer. See `sesman-single-link-context-types` if
 you would like to change that.
 
 == Default Session
@@ -202,13 +202,16 @@ session is set, all REPL lookups (evaluation, completion, etc.) use it regardles
 of project context.  This is useful for monorepo setups, scratch buffers, or when
 working across multiple projects that share a single REPL.
 
-* `cider-set-default-session` -- prompts you to pick from the active sessions and sets it as the default.
-* `cider-clear-default-session` -- clears the default session, reverting to normal project-based session association.
+* `cider-set-default-session` - prompts you to pick from the active sessions and sets it as the default.
+* `cider-clear-default-session` - clears the default session, reverting to normal project-based session association.
 
 Both commands are also available from the CIDER menu.
 
 If the default session no longer exists (e.g. it was closed), CIDER will warn you
-and fall through to the normal session lookup.
+and fall through to the normal session lookup. It keeps the name, though, so a
+session that shows up under it later (say, after you reconnect to the same host
+and port) is the default again; run `cider-clear-default-session` if that's not
+what you want.
 
 == Current REPL
 
@@ -241,9 +244,9 @@ destination from the file type alone. The behavior is controlled by
 * `clj` - always dispatch to the Clojure REPL.
 * `cljs` - always dispatch to the ClojureScript REPL.
 
-If the session only has one of the two REPL types, that one is used regardless
-of the setting; the missing half is simply skipped until a matching REPL joins
-the session.
+If the session only has one of the two REPL types, `multi` uses that one; the
+missing half is simply skipped until a matching REPL joins the session. `clj`
+and `cljs` only ever dispatch to a REPL of that type.
 
 ==== Overriding the Destination per Buffer
 
@@ -262,7 +265,8 @@ no inherent file type to dispatch on, like the scratch buffer.
 TIP: To make the choice stick for a whole project, set the underlying
 variable in
 https://www.gnu.org/software/emacs/manual/html_node/emacs/Directory-Variables.html[.dir-locals.el],
-e.g. `((clojurec-mode . ((cider-repl-type-override . cljs))))`.
+e.g. `((clojurec-mode . ((cider-repl-type-override . cljs))))`. Emacs will ask
+whether to trust the value, as the variable isn't marked as safe.
 
 == Context Links
 
@@ -343,7 +347,7 @@ You have a few options:
 === Editing Dependency Sources
 
 When you navigate to a definition outside your project - typically a dependency's
-source via `cider-find-var` (kbd:[M-.]) - CIDER pins that buffer to the session
+source via kbd:[M-.] - CIDER pins that buffer to the session
 you navigated from, so evaluation and lookups there keep targeting the REPL you
 came from.
 
@@ -410,7 +414,7 @@ the connection.
 By default session names consist of abbreviated project name, host and port
 (e.g. `project/dir:localhost:1234`). REPL buffer name consist of the session
 name and the REPL type specification post-fix
-(e.g. `+*project/dir:localhost:1234(cljs:node)*+`).
+(e.g. `+*cider-repl project/dir:localhost:1234(cljs:node)*+`).
 
 You can customize session names with `cider-session-name-template` and REPL
 names with `nrepl-repl-buffer-name-template`. See also

@@ -318,7 +318,10 @@ CIDER's own command `cider-find-var`. You can disable the use of CIDER's `xref` 
 (setq cider-use-xref nil)
 ----
 
-NOTE: You'll have to disable and enable `cider-mode` for this setting to have effect.
+NOTE: Set before CIDER is loaded, this also binds kbd:[M-.] and kbd:[M-,] to
+`cider-find-var` and `cider-pop-back` in `cider-mode` buffers. Set later, the
+keys stay with xref, and CIDER's backend is left out of the buffers `cider-mode`
+gets enabled in from then on; the ones that already have it keep it.
 
 If you use other packages that also integrate with xref (e.g. `lsp-mode`), you may wish to customize the precedence of CIDER's xref backend. The precedence is controlled by the
 order in which backend functions appear in the `xref-backend-functions` hook. By default, the CIDER xref function will be added with a depth of -90, so it will (should?) come first.

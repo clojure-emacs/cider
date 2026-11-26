@@ -5,7 +5,7 @@ about the advanced functionality that requires `cider-nrepl`.
 
 Much of CIDER's functionality depends on its own
 https://github.com/clojure-emacs/cider-nrepl[nREPL middleware]. `cider-jack-in`
-(kbd:[C-c C-x (C-)j (C-)j]) automatically injects this middleware and other
+(kbd:[C-c C-x j j]) automatically injects this middleware and other
 dependencies as required. But if you prefer a standalone REPL, you will need to
 invoke `cider-connect` instead of `cider-jack-in` and manually add the
 dependencies to your Clojure project (explained in the following sections).
@@ -42,7 +42,7 @@ tools.deps::
 --
 You can add the following aliases to your deps.edn in order to launch
 a standalone Clojure(Script) nREPL server with CIDER middleware from
-the commandline with something like `clj -A:cider-clj`. Then from emacs
+the commandline with something like `clj -M:cider-clj`. Then from emacs
 run `cider-connect` or `cider-connect-cljs`.
 
 [source,clojure,subs="attributes+"]
