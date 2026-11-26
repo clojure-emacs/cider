@@ -1052,6 +1052,57 @@ Falls back to the raw HTML when Emacs lacks libxml support."
             (string-trim (buffer-string)))))
     html))
 
+;;; Menus
+
+(declare-function transient-setup "transient")
+
+(defvar cider--menu-prefix-arg nil
+  "The prefix argument the menu on screen was invoked with.")
+
+(defun cider--menu-staying-command-p (command)
+  "Whether COMMAND is one of transient's own, which leaves the menu open.
+Those are its commands, and the ones it defines for a menu's arguments."
+  (and (symbolp command)
+       (string-prefix-p "transient" (symbol-name command))))
+
+(defun cider--menu-hand-on-prefix-arg ()
+  "Give the command about to run the prefix argument its menu was invoked with.
+This goes on `pre-command-hook' while that menu is on screen.  The commands
+that set the menu's own arguments leave the prefix argument waiting, one
+typed in the menu replaces it, and quitting the menu discards it."
+  (cond
+   ;; the value of a menu argument is being read
+   ((minibufferp))
+   ;; the menu is gone, and its hook with it
+   ((not (memq 'transient--pre-command (default-value 'pre-command-hook)))
+    (cider--menu-forget-prefix-arg))
+   ((memq this-command '(transient-quit-one transient-quit-all
+                         transient-quit-seq))
+    (cider--menu-forget-prefix-arg))
+   ((cider--menu-staying-command-p this-command))
+   (t
+    (unless (or prefix-arg
+                (memq this-command '(universal-argument universal-argument-more
+                                     digit-argument negative-argument)))
+      (setq prefix-arg cider--menu-prefix-arg))
+    (cider--menu-forget-prefix-arg))))
+
+(defun cider--menu-forget-prefix-arg ()
+  "Stop handing the prefix argument of a menu on to its commands."
+  (setq cider--menu-prefix-arg nil)
+  (remove-hook 'pre-command-hook #'cider--menu-hand-on-prefix-arg))
+
+(defun cider--setup-menu (menu)
+  "Show the transient MENU, handing the prefix argument on to its commands.
+The menus sit on keys that used to be prefix keys, so a prefix argument
+typed before one of them is meant for the command picked from the menu.
+Transient would drop it."
+  (cider--menu-forget-prefix-arg)
+  (when current-prefix-arg
+    (setq cider--menu-prefix-arg current-prefix-arg)
+    (add-hook 'pre-command-hook #'cider--menu-hand-on-prefix-arg 100))
+  (transient-setup menu))
+
 (provide 'cider-util)
 
 ;;; cider-util.el ends here

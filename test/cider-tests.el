@@ -91,6 +91,140 @@
         (expect (command-at (car pair) "v") :to-be (cdr pair)))
       (expect (command-at 'cider-insert-menu "j") :to-be 'cider-jump-to-comment))))
 
+;; The menus sit on keys that used to be prefix keys, so the key sequences
+;; people typed before the menus existed have to keep doing what they did.
+(describe "the menus on the former prefix keys"
+  :var (calls open)
+  (cl-flet ((replay (keys &rest commands)
+              ;; Type KEYS in a `cider-mode' buffer and return the arguments
+              ;; the last of COMMANDS to run was called with, the prefix
+              ;; argument for those that read it themselves.  OPEN says
+              ;; whether that left a menu on screen.
+              (setq calls nil)
+              (cider--menu-forget-prefix-arg)
+              (let ((stubs (mapcar
+                            (lambda (command)
+                              (let ((stub (lambda (&rest args)
+                                            (interactive (list current-prefix-arg))
+                                            (push (cons command args) calls))))
+                                (advice-add command :override stub)
+                                (cons command stub)))
+                            commands)))
+                (unwind-protect
+                    (with-temp-buffer
+                      (clojure-mode)
+                      (cider-mode 1)
+                      (switch-to-buffer (current-buffer))
+                      (execute-kbd-macro (kbd keys))
+                      (setq open (and (bound-and-true-p transient--prefix) t)))
+                  ;; A menu left open would swallow the keys of the next
+                  ;; replay.
+                  (dotimes (_ 3)
+                    (when (bound-and-true-p transient--prefix)
+                      (condition-case nil
+                          (execute-kbd-macro (kbd "C-g"))
+                        ((quit error) nil))))
+                  ;; the last command's argument would stay around for the
+                  ;; specs that call a command directly
+                  (setq current-prefix-arg nil
+                        prefix-arg nil)
+                  (dolist (stub stubs)
+                    (advice-remove (car stub) (cdr stub)))))
+              (car calls)))
+
+    (it "hand a prefix argument typed before the key to the command"
+      (expect (replay "C-u C-c C-v e" 'cider-eval-last-sexp)
+              :to-equal '(cider-eval-last-sexp (4)))
+      (expect (replay "C-u C-u C-c C-v C-e" 'cider-eval-last-sexp)
+              :to-equal '(cider-eval-last-sexp (16)))
+      (expect (replay "C-u C-c C-d d" 'cider-doc)
+              :to-equal '(cider-doc (4)))
+      (expect (replay "C-u C-c C-j c" 'cider-send-defun-to-comment)
+              :to-equal '(cider-send-defun-to-comment (4)))
+      (expect (replay "C-c C-v e" 'cider-eval-last-sexp)
+              :to-equal '(cider-eval-last-sexp nil)))
+
+    (it "hand it to the commands that go through the menu's arguments"
+      (expect (replay "C-u C-c C-x j j" 'cider-jack-in-clj)
+              :to-equal '(cider-jack-in-clj (4)))
+      (expect (replay "M-5 C-c C-x j u" 'cider-jack-in-universal)
+              :to-equal '(cider-jack-in-universal 5))
+      (expect (replay "C-u C-c C-t l" 'cider-test-run-loaded-tests)
+              :to-equal '(cider-test-run-loaded-tests (4)))
+      (expect (replay "C-u C-c C-t C-n" 'cider-test-run-ns-tests)
+              :to-equal '(cider-test-run-ns-tests (4)))
+      (expect (replay "C-u C-c C-t p" 'cider-test-run-project-tests)
+              :to-equal '(cider-test-run-project-tests (4)))
+      (expect (replay "C-u C-c M-n r" 'cider-ns-refresh)
+              :to-equal '(cider-ns-refresh (4)))
+      (expect (replay "C-u C-c C-v C-f v" 'cider-pprint-eval-sexp-at-point)
+              :to-equal '(cider-pprint-eval-sexp-at-point (4)))
+      (expect (replay "C-u C-c M-m 1" 'cider-macroexpand-1)
+              :to-equal '(cider-macroexpand-1 (4))))
+
+    (it "hand it on after a menu argument was set too"
+      (expect (replay "C-u C-c C-x - e j j" 'cider-jack-in-clj)
+              :to-equal '(cider-jack-in-clj (4)))
+      (expect (replay "C-u C-c M-n - a r" 'cider-ns-refresh)
+              :to-equal '(cider-ns-refresh (refresh-all 4)))
+      (expect (replay "C-u C-c M-n - a l" 'cider-ns-reload)
+              :to-equal '(cider-ns-reload (4)))
+      (expect (replay "C-u C-c C-d - d d" 'cider-doc)
+              :to-equal '(cider-doc (4))))
+
+    (it "hand on a negative argument"
+      (expect (replay "M-- C-c C-x j j" 'cider-jack-in-clj)
+              :to-equal '(cider-jack-in-clj -))
+      (expect (replay "M-- C-c C-v e" 'cider-eval-last-sexp)
+              :to-equal '(cider-eval-last-sexp -)))
+
+    (it "hand it to the commands on two keys"
+      (expect (replay "C-u C-c C-x c j" 'cider-connect-clj)
+              :to-equal '(cider-connect-clj (4)))
+      (expect (replay "C-u C-c C-x s j" 'cider-connect-sibling-clj)
+              :to-equal '(cider-connect-sibling-clj (4))))
+
+    (it "let an argument typed in the menu replace it"
+      (expect (replay "C-u C-c C-t M-5 l" 'cider-test-run-loaded-tests)
+              :to-equal '(cider-test-run-loaded-tests 5)))
+
+    (it "drop it when the menu is quit"
+      (expect (replay "C-u C-c C-t C-g" 'cider-test-run-loaded-tests)
+              :to-be nil)
+      (expect open :to-be nil)
+      (expect cider--menu-prefix-arg :to-be nil)
+      (expect (memq #'cider--menu-hand-on-prefix-arg pre-command-hook)
+              :to-be nil)
+      ;; quitting the pretty-print menu goes back to the one it came from
+      (expect (replay "C-u C-c C-v C-f C-g e" 'cider-eval-last-sexp)
+              :to-equal '(cider-eval-last-sexp nil)))
+
+    (it "don't keep it for a later command"
+      (expect (replay "C-u C-c C-d d" 'cider-doc) :to-equal '(cider-doc (4)))
+      (expect cider--menu-prefix-arg :to-be nil)
+      (expect (memq #'cider--menu-hand-on-prefix-arg pre-command-hook)
+              :to-be nil)
+      (expect (replay "C-u C-c C-v e C-c M-n r"
+                      'cider-eval-last-sexp 'cider-ns-refresh)
+              :to-equal '(cider-ns-refresh nil)))
+
+    (it "have the apropos commands prompt for everything with a prefix argument"
+      (spy-on 'read-string :and-return-value "xyz")
+      (expect (replay "C-c C-d a" 'cider-apropos)
+              :to-equal '(cider-apropos "xyz" nil nil nil nil))
+      ;; the stub takes the prefix argument for its only one
+      (expect (replay "C-u C-c C-d a" 'cider-apropos)
+              :to-equal '(cider-apropos (4)))
+      (expect (replay "C-u C-c C-d C-s" 'cider-apropos-select)
+              :to-equal '(cider-apropos-select (4))))
+
+    (it "stay open for a key they don't have, and take the next one"
+      (expect (replay "C-c C-v C-M-q" 'cider-eval-last-sexp) :to-be nil)
+      (expect open :to-be t)
+      (expect (replay "C-u C-c C-v C-M-q e" 'cider-eval-last-sexp)
+              :to-equal '(cider-eval-last-sexp (4)))
+      (expect open :to-be nil))))
+
 (describe "customize-menu"
   (it "opens without error"
     (let ((inhibit-message t)) (customize-group 'cider))))

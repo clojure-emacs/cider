@@ -368,7 +368,9 @@ names the same target across CIDER's menus."
    ["Inspect"
     ("r" "Last result" cider-inspect-last-result)
     (":" "An expression you type" cider-inspect-expr)
-    ("=" "How two expressions differ" cider-inspect-diff)]])
+    ("=" "How two expressions differ" cider-inspect-diff)]]
+  (interactive)
+  (cider--setup-menu 'cider-inspect-menu))
 
 (defvar cider-inspector-location-stack nil
   "A stack used to save point locations in inspector buffers.
