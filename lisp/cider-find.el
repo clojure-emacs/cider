@@ -194,9 +194,8 @@ the results to be displayed in a different window."
   (cider-ensure-session)
   (if ns
       (cider--find-ns ns)
-    (let* ((namespaces (cider-sync-request:ns-list))
-           (ns (completing-read "Find namespace: " namespaces)))
-      (cider--find-ns ns (cider--open-other-window-p arg)))))
+    (cider--find-ns (cider--read-ns "Find namespace")
+                    (cider--open-other-window-p arg))))
 
 (defun cider--find-keyword-in-buffer (buffer kw)
   "Return the point where KW is found in BUFFER.

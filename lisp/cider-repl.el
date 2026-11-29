@@ -1606,8 +1606,7 @@ if there are more than one REPL present.  If invoked in a REPL buffer the
 command will prompt for the name of the namespace to switch to."
   (interactive (list (if (or (derived-mode-p 'cider-repl-mode)
                              (null (cider-ns-form)))
-                         (completing-read "Switch to namespace: "
-                                          (cider-sync-request:ns-list))
+                         (cider--read-ns "Switch to namespace")
                        (cider-current-ns))))
   (when (or (not ns) (equal ns ""))
     (user-error "No namespace selected"))
