@@ -613,6 +613,40 @@
   (it "detects existing project"
     (expect 'y-or-n-p :to-have-been-called-times 3)))
 
+(describe "cider--choose-reusable-repl-buffer"
+  :var (dead-repls)
+  (before-each
+    (setq dead-repls nil)
+    ;; only the buffers of the spec, whatever other specs left behind
+    (spy-on 'buffer-list :and-call-fake (lambda (&rest _) dead-repls))
+    (spy-on 'cider--gather-connect-params :and-return-value '(:repl-type clj)))
+  (after-each
+    (mapc #'kill-buffer dead-repls))
+  (cl-flet ((dead-repl (name)
+              (let ((buffer (generate-new-buffer name)))
+                (with-current-buffer buffer
+                  (setq major-mode 'cider-repl-mode))
+                (push buffer dead-repls)
+                buffer)))
+
+    (it "names the dead REPL buffer it asks about"
+      (let ((buffer (dead-repl "*cider-repl dead-one*"))
+            (cider-reuse-dead-repls 'prompt))
+        (spy-on 'y-or-n-p :and-return-value t)
+        (expect (cider--choose-reusable-repl-buffer '(:repl-type clj)) :to-be buffer)
+        (expect 'y-or-n-p :to-have-been-called-with
+                "Reuse the dead REPL buffer *cider-repl dead-one*? ")))
+
+    (it "says how many there are when there are several"
+      (dead-repl "*cider-repl dead-one*")
+      (dead-repl "*cider-repl dead-two*")
+      (let ((cider-reuse-dead-repls 'prompt))
+        (spy-on 'y-or-n-p :and-return-value nil)
+        (cider--choose-reusable-repl-buffer '(:repl-type clj))
+        (expect (spy-calls-all-args 'y-or-n-p)
+                :to-equal '(("2 dead REPL buffers exist.  Select one to reuse? ")
+                            ("Kill all 2 dead REPL buffers? ")))))))
+
 (describe "cider-compatible-middleware-version-p"
   (it "correctly checks compatible required and middleware versions"
     (expect (cider--compatible-middleware-version-p "0.24.0" "0.24.1")

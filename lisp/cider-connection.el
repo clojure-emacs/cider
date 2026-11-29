@@ -543,19 +543,21 @@ PARAMS is a plist as received by `cider-repl-create'."
       (cond ((null sorted-repls) nil)
             ((and (= 1 (length sorted-repls))
                   (eq cider-reuse-dead-repls 'prompt))
-             (if (y-or-n-p (format "A dead REPL %s exists.  Reuse buffer? " (car sorted-repls)))
+             (if (y-or-n-p (format "Reuse the dead REPL buffer %s? "
+                                   (buffer-name (car sorted-repls))))
                  (car sorted-repls)
-               (and (y-or-n-p "Kill dead REPL buffer?")
+               (and (y-or-n-p (format "Kill %s? " (buffer-name (car sorted-repls))))
                     (kill-buffer (car sorted-repls))
                     nil)))
             ((and (< 1 (length sorted-repls))
                   (memq cider-reuse-dead-repls '(prompt auto)))
-             (if (y-or-n-p "Dead REPL buffers exist.  Select one to reuse? ")
+             (if (y-or-n-p (format "%d dead REPL buffers exist.  Select one to reuse? "
+                                   (length sorted-repls)))
                  (get-buffer (completing-read "REPL buffer to reuse: "
                                               (cider--completion-table-with-category
                                                (mapcar #'buffer-name sorted-repls) 'buffer)
                                               nil t nil nil (buffer-name (car sorted-repls))))
-               (and (y-or-n-p "Kill all dead REPL buffers?")
+               (and (y-or-n-p (format "Kill all %d dead REPL buffers? " (length sorted-repls)))
                     (mapc #'kill-buffer sorted-repls)
                     nil)))
             (cider-reuse-dead-repls ;; fallthrough for 'auto / 'any / other non-nil values

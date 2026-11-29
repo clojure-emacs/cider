@@ -640,7 +640,7 @@ canceled the action, signal quit."
       (unless (y-or-n-p
                (concat
                 "A CIDER session with the same connection parameters already exists (" (car session) ").  "
-                "Are you sure you want to create a new session instead of using `cider-connect-sibling-clj(s)'?  "))
+                "Are you sure you want to create a new session instead of using `cider-connect-sibling-clj(s)'? "))
         (let ((debug-on-quit nil))
           (signal 'quit nil)))))
   params)
