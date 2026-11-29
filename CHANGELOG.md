@@ -28,6 +28,7 @@
 
 ### Changes
 
+- [#4246](https://github.com/clojure-emacs/cider/pull/4246): Show the default of the prompts that spelled it out by hand through `format-prompt`, so they follow `minibuffer-default-prompt-format`, and stop the keyword prompt of `cider-find-keyword` from offering `nil`.
 - [#4241](https://github.com/clojure-emacs/cider/pull/4241): Show the Java modifiers of a class member and the protocol a method belongs to in the doc buffer.
 - [#4241](https://github.com/clojure-emacs/cider/pull/4241): Tell the server to let go of the inspected value when the inspector buffer is killed.
 - [#4242](https://github.com/clojure-emacs/cider/pull/4242): Take the signature shown for a function or macro completion candidate from the `cider/complete` response, where it took a request per candidate, and from nREPL's `lookup` op when cider-nrepl isn't around.

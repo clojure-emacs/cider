@@ -129,7 +129,7 @@ With a prefix argument, also prompt for the namespace, whether to search
 doc strings, include private symbols, and be case-sensitive."
   (cons (read-string "Search for Clojure symbol (a regular expression): ")
         (when current-prefix-arg
-          (list (let ((ns (completing-read "Namespace (default is all): " (cider-sync-request:ns-list))))
+          (list (let ((ns (completing-read (format-prompt "Namespace" "all") (cider-sync-request:ns-list))))
                   (if (string= ns "") nil ns))
                 (y-or-n-p "Search doc strings? ")
                 (y-or-n-p "Include private symbols? ")
@@ -166,8 +166,8 @@ optionally search doc strings (based on DOCS-P), include private vars
   (let* ((first-action-key (car (car cider-apropos-actions)))
          (action-key (if (= 1 (length cider-apropos-actions))
                          first-action-key
-                       (completing-read (format "Choose action to apply to `%s` (default %s): "
-                                                symbol first-action-key)
+                       (completing-read (format-prompt "Choose action to apply to `%s'"
+                                                       first-action-key symbol)
                                         cider-apropos-actions nil nil nil nil first-action-key)))
          (action-fn (cdr (assoc action-key cider-apropos-actions))))
     (if action-fn

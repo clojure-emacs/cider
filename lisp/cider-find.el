@@ -274,7 +274,7 @@ thing at point."
   (let* ((kw (let ((kw-at-point (cider-symbol-at-point 'look-back)))
                (if (cider--prompt-for-symbol-p arg)
                    (read-string
-                    (format "Keyword (default %s): " kw-at-point)
+                    (format-prompt "Keyword" kw-at-point)
                     nil nil kw-at-point)
                  kw-at-point)))
          (before (buffer-list))

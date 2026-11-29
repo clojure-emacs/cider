@@ -92,7 +92,18 @@
       (cider-find-keyword '(4))         ; prefix inverts t -> no prompt
       (expect 'read-string :not :to-have-been-called)
       (cider-find-keyword nil)          ; no prefix -> prompt
-      (expect 'read-string :to-have-been-called))))
+      (expect 'read-string :to-have-been-called)))
+
+  (it "names no default in the prompt when there is no keyword at point"
+    (spy-on 'cider-ensure-session :and-return-value t)
+    (spy-on 'cider-symbol-at-point :and-return-value nil)
+    (spy-on 'read-string :and-return-value ":foo")
+    (spy-on 'cider--find-keyword-loc :and-return-value
+            (nrepl-dict "dest" (current-buffer) "dest-point" 1))
+    (spy-on 'cider-jump-to)
+    (let ((cider-prompt-for-symbol t))
+      (cider-find-keyword nil)
+      (expect 'read-string :to-have-been-called-with "Keyword: " nil nil nil))))
 
 (describe "cider--find-keyword-loc"
   (it "finds the given keyword, discarding false positives"
