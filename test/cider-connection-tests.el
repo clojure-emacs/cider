@@ -670,11 +670,13 @@
     (setq sesman-sessions-hashmap (make-hash-table :test #'equal)
           sesman-links-alist nil
           cider-default-session nil
+          cider--missing-default-session nil
           ses-name "a-session"
           ses-name2 "b-session"))
 
   (after-each
-    (setq cider-default-session nil))
+    (setq cider-default-session nil
+          cider--missing-default-session nil))
 
   (describe "cider--default-session"
     (it "returns nil when no default session is set"
@@ -721,12 +723,45 @@
                   (expect (cider-repls 'clj) :to-equal (list b1))
                   (expect (cider-repls 'cljs) :to-equal (list b2)))))))))
 
-    (it "returns nil and warns when default session no longer exists"
+    (it "warns and falls back to the linked session when the default one no longer exists"
       (let ((default-directory (expand-file-name "/tmp/a-dir")))
-        (with-repl-buffer ses-name 'clj _b1
+        (with-repl-buffer ses-name 'clj b1
           (setq cider-default-session "nonexistent-session")
-          ;; Should warn and return nil (stale default session yields no REPLs)
-          (expect (cider-repls) :to-be nil)))))
+          (spy-on 'message)
+          (expect (cider-repls) :to-equal (list b1))
+          (expect 'message :to-have-been-called-times 1)
+          ;; the warning comes once, and the name is kept for when the
+          ;; session shows up
+          (expect cider-default-session :to-equal "nonexistent-session")
+          (expect (cider-repls) :to-equal (list b1))
+          (expect 'message :to-have-been-called-times 1))))
+
+    (it "takes the default session back when it shows up, and warns when it goes again"
+      (let ((default-directory (expand-file-name "/tmp/a-dir")))
+        (with-repl-buffer ses-name 'clj b1
+          (setq cider-default-session ses-name2)
+          (spy-on 'message)
+          (expect (cider-repls) :to-equal (list b1))
+          (expect 'message :to-have-been-called-times 1)
+          (let ((default-directory (expand-file-name "/tmp/b-dir")))
+            (with-repl-buffer ses-name2 'clj b2
+              (let ((default-directory (expand-file-name "/tmp/a-dir")))
+                (expect (cider-repls) :to-equal (list b2)))))
+          ;; the session of b2 is gone with its buffer
+          (expect (cider-repls) :to-equal (list b1))
+          (expect 'message :to-have-been-called-times 2))))
+
+    (it "warns again about a default session cleared and set anew"
+      (let ((default-directory (expand-file-name "/tmp/a-dir")))
+        (with-repl-buffer ses-name 'clj b1
+          (setq cider-default-session "nonexistent-session")
+          (spy-on 'message)
+          (cider-repls)
+          (cider-clear-default-session)
+          (spy-calls-reset 'message)
+          (setq cider-default-session "nonexistent-session")
+          (cider-repls)
+          (expect 'message :to-have-been-called-times 1)))))
 
   (describe "cider-set-default-session"
     (it "sets the default session from active sessions"

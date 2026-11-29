@@ -83,7 +83,16 @@ All other values do not combine any sessions."
 
 (defvar cider-default-session nil
   "When non-nil, bypass sesman and use this session for all REPL lookups.
-Set interactively with `cider-set-default-session'.")
+Set interactively with `cider-set-default-session'.
+
+It holds the name of the session.  While no session has that name, lookups
+go on as if there was no default, and a session that shows up under the
+name later is the default again.  `cider-clear-default-session' drops it.")
+
+(defvar cider--missing-default-session nil
+  "The `cider-default-session' already warned about for not existing.
+Reset once that session exists again, and whenever the default session is
+set or cleared, so that losing it another time warns again.")
 
 (defun cider--default-session ()
   "Return the session named by `cider-default-session', or nil.
@@ -516,14 +525,16 @@ regardless of project context."
   (let* ((sessions (cider-sessions))
          (session-names (mapcar #'car sessions))
          (name (completing-read "Set default CIDER session: " session-names nil t)))
-    (setq cider-default-session name)
+    (setq cider-default-session name
+          cider--missing-default-session nil)
     (message "Default CIDER session set to '%s'" name)))
 
 (defun cider-clear-default-session ()
   "Clear the default CIDER session.
 Reverts to normal project-based session association."
   (interactive)
-  (setq cider-default-session nil)
+  (setq cider-default-session nil
+        cider--missing-default-session nil)
   (message "Default CIDER session cleared"))
 
 
@@ -739,7 +750,8 @@ filters out all the REPLs that do not support the designated ops.
 
 If the buffer is pinned to a REPL via `cider--pinned-repl-buffer', that
 REPL's session is used instead of the current one (taking precedence over
-`cider-default-session'); a stale pin falls through to normal resolution."
+`cider-default-session'); a stale pin falls through to normal resolution,
+and so does a default session that no longer exists."
   (let* ((type (cond
                 ((listp type)
                  (mapcar #'cider-maybe-intern type))
@@ -754,18 +766,25 @@ REPL's session is used instead of the current one (taking precedence over
          ;; working.  Takes precedence over `cider-default-session', matching
          ;; `cider-current-repl', which checks the pin first.
          (pinned-session (cider--pinned-session))
+         (default-session (cider--default-session))
          (repls (cond
                  (pinned-session (cdr pinned-session))
                  ;; A pinned default session bypasses sesman entirely and serves
-                 ;; every buffer.  If it has been quit since being pinned, warn
-                 ;; and treat it as having no REPLs, so the `ensure' check below
-                 ;; reports the missing session.
-                 (cider-default-session
-                  (if-let* ((session (cider--default-session)))
-                      (cdr session)
-                    (message "Default CIDER session '%s' no longer exists, ignoring" cider-default-session)
-                    nil))
+                 ;; every buffer.
+                 (default-session
+                  ;; It's there (again), so losing it warns the next time.
+                  (setq cider--missing-default-session nil)
+                  (cdr default-session))
                  (t
+                  ;; A default session that doesn't exist, having been quit
+                  ;; since being pinned, say, gets a warning, once, and
+                  ;; resolution goes on as if there was none.
+                  (when (and cider-default-session
+                             (not (equal cider-default-session
+                                         cider--missing-default-session)))
+                    (message "Default CIDER session `%s' doesn't exist, ignoring it"
+                             cider-default-session)
+                    (setq cider--missing-default-session cider-default-session))
                   (pcase cider-merge-sessions
                     ;; Merge every linked session sharing the current session's
                     ;; host into one pool of REPLs.
