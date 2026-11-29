@@ -52,6 +52,29 @@ TIP: Many interactive commands that operate on the symbol at point,
 accept a prefix argument that flips the behavior configured via
 `cider-prompt-for-symbol` for the current command invocation.
 
+== What the Prompts Offer
+
+When a command asks for a symbol, a namespace or an expression, what it found
+at point is the default: it's shown in the prompt and kbd:[RET] accepts it. The
+minibuffer starts empty, so to change the default rather than replace it, bring
+it in with kbd:[M-n] first.
+
+Pressing kbd:[M-n] again goes on to other things you're likely to want:
+
+* in a symbol prompt, the name of the definition around point and that name
+qualified with the namespace (`my.ns/my-fn`)
+* in a namespace prompt, the namespace of the buffer and a namespace named at
+point, followed by the loaded namespaces
+* in an expression prompt, such as that of `cider-read-and-eval` or
+`cider-inspect-expr`, the active region and `*1`, the result of the last
+evaluation
+
+kbd:[M-p] walks the history as usual. Symbols, namespaces, expressions and test
+selectors each have a history of their own.
+
+Whatever you type is completed and resolved in the namespace of the buffer you
+called the command from, so an alias from its `ns` form works in the prompt too.
+
 == Control what window to use when jumping to a definition
 
 By default the commands that jump to a definition (`cider-find-var`, `cider-find-ns`,
