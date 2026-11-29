@@ -55,6 +55,7 @@
 
 ### Bugs fixed
 
+- [#4247](https://github.com/clojure-emacs/cider/pull/4247): Fix `cider-toggle-trace-ns` tracing the namespace the REPL is in instead of the namespace of the buffer it is called from.
 - [#4246](https://github.com/clojure-emacs/cider/pull/4246): Prompt with words instead of the bare switch (`--ns=`, `--aliases=`) for the menu arguments that read a value.
 - [#4188](https://github.com/clojure-emacs/cider/pull/4188): Stop `cider-connect` from suggesting the port of a REPL connected to another host as a port on the local one.
 - [#4188](https://github.com/clojure-emacs/cider/pull/4188): Stop `cider-connect` from suggesting the socket file of a REPL connected through a unix socket as a port.

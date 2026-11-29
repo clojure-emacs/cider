@@ -47,6 +47,34 @@
             (nrepl-dict "var-name" "user/foo" "var-status" "not-traceable"))
     (expect (cider--toggle-trace-var "foo") :to-throw 'user-error)))
 
+(describe "cider-toggle-trace-ns"
+  :var (repl)
+  (before-each
+    (setq repl (generate-new-buffer " *trace-repl*"))
+    (with-current-buffer repl
+      (setq-local cider-buffer-ns "user"))
+    (spy-on 'cider-map-repls :and-call-fake
+            (lambda (_which function) (funcall function repl)))
+    (spy-on 'cider-sync-request:toggle-trace-ns
+            :and-return-value (nrepl-dict "ns-status" "traced"))
+    (spy-on 'message))
+  (after-each
+    (kill-buffer repl))
+
+  (it "traces the namespace of the buffer it is called from, not the REPL's"
+    (with-temp-buffer
+      (setq-local cider-buffer-ns "some.ns")
+      (cider-toggle-trace-ns nil))
+    (expect 'cider-sync-request:toggle-trace-ns :to-have-been-called-with "some.ns"))
+
+  (it "offers that namespace as the default when asked to prompt"
+    (spy-on 'cider--read-ns :and-return-value "other.ns")
+    (with-temp-buffer
+      (setq-local cider-buffer-ns "some.ns")
+      (cider-toggle-trace-ns t))
+    (expect 'cider--read-ns :to-have-been-called-with "Toggle trace for ns" "some.ns")
+    (expect 'cider-sync-request:toggle-trace-ns :to-have-been-called-with "other.ns")))
+
 (describe "cider-untrace-all"
   (it "reports the number of untraced vars"
     (spy-on 'cider-nrepl-sync-request :and-return-value

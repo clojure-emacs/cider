@@ -76,13 +76,12 @@ opposite of what that option dictates."
   "Toggle ns tracing.
 Defaults to the current ns.  With prefix arg QUERY, prompts for a ns."
   (interactive "P")
-  (cider-map-repls '(:clj-strict  "cider/toggle-trace-ns")
-    (lambda (conn)
-      (with-current-buffer conn
-        (let ((ns (if query
-                      (completing-read "Toggle trace for ns: "
-                                       (cider-sync-request:ns-list))
-                    (cider-current-ns))))
+  (let ((ns (if query
+                (cider--read-ns "Toggle trace for ns" (cider-current-ns))
+              (cider-current-ns))))
+    (cider-map-repls '(:clj-strict  "cider/toggle-trace-ns")
+      (lambda (conn)
+        (with-current-buffer conn
           (let* ((trace-response (cider-sync-request:toggle-trace-ns ns))
                  (ns-status (nrepl-dict-get trace-response "ns-status")))
             (pcase ns-status
