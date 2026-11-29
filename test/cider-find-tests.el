@@ -57,7 +57,7 @@
   ;; `cider-jump-to', so any prefix opened another window.
   (it "dispatches to another window only for `-' or a double prefix"
     (spy-on 'cider-ensure-session :and-return-value t)
-    (spy-on 'read-string :and-return-value "::foo")
+    (spy-on 'cider-read-from-minibuffer :and-return-value "::foo")
     (spy-on 'cider-symbol-at-point :and-return-value "::foo")
     (spy-on 'cider--find-keyword-loc :and-return-value
             (nrepl-dict "dest" (current-buffer) "dest-point" 1))
@@ -84,26 +84,68 @@
   (it "inverts cider-prompt-for-symbol with a prefix arg"
     (spy-on 'cider-ensure-session :and-return-value t)
     (spy-on 'cider-symbol-at-point :and-return-value ":foo")
-    (spy-on 'read-string :and-return-value ":foo")
+    (spy-on 'cider-read-from-minibuffer :and-return-value ":foo")
     (spy-on 'cider--find-keyword-loc :and-return-value
             (nrepl-dict "dest" (current-buffer) "dest-point" 1))
     (spy-on 'cider-jump-to)
     (let ((cider-prompt-for-symbol t))
       (cider-find-keyword '(4))         ; prefix inverts t -> no prompt
-      (expect 'read-string :not :to-have-been-called)
+      (expect 'cider-read-from-minibuffer :not :to-have-been-called)
       (cider-find-keyword nil)          ; no prefix -> prompt
-      (expect 'read-string :to-have-been-called)))
+      (expect 'cider-read-from-minibuffer :to-have-been-called)))
 
   (it "names no default in the prompt when there is no keyword at point"
     (spy-on 'cider-ensure-session :and-return-value t)
     (spy-on 'cider-symbol-at-point :and-return-value nil)
-    (spy-on 'read-string :and-return-value ":foo")
+    (spy-on 'cider-read-from-minibuffer :and-return-value ":foo")
     (spy-on 'cider--find-keyword-loc :and-return-value
             (nrepl-dict "dest" (current-buffer) "dest-point" 1))
     (spy-on 'cider-jump-to)
     (let ((cider-prompt-for-symbol t))
       (cider-find-keyword nil)
-      (expect 'read-string :to-have-been-called-with "Keyword: " nil nil nil))))
+      (expect 'cider-read-from-minibuffer :to-have-been-called-with
+              "Keyword" nil nil nil 'cider-symbol-history #'ignore))))
+
+(describe "cider--find-dwim-interactive"
+  (before-each
+    (spy-on 'cider--find-dwim-thing-at-point :and-return-value "some-var")
+    (spy-on 'cider-read-from-minibuffer :and-return-value "other-var"))
+
+  (it "offers the thing at point as the default"
+    (let ((cider-prompt-for-symbol t)
+          (current-prefix-arg nil))
+      (expect (cider--find-dwim-interactive "Jump to: ") :to-equal '("other-var"))
+      (expect 'cider-read-from-minibuffer :to-have-been-called-with
+              "Jump to: " "some-var" nil nil
+              'cider-symbol-history #'cider--symbol-suggestions)))
+
+  (it "hands over a name that did not resolve for correcting"
+    (let ((cider-prompt-for-symbol t)
+          (current-prefix-arg nil)
+          (cider--find-dwim-unresolved t))
+      (cider--find-dwim-interactive "Jump to: ")
+      (expect 'cider-read-from-minibuffer :to-have-been-called-with
+              "Jump to: " nil nil "some-var"
+              'cider-symbol-history #'cider--symbol-suggestions)))
+
+  (it "does not prompt when told not to"
+    (let ((cider-prompt-for-symbol nil)
+          (current-prefix-arg nil))
+      (expect (cider--find-dwim-interactive "Jump to: ") :to-equal '("some-var"))
+      (expect 'cider-read-from-minibuffer :not :to-have-been-called))))
+
+(describe "cider--find-dwim"
+  (it "asks again for a name that resolves to nothing, marking it as such"
+    (spy-on 'cider-var-info :and-return-value nil)
+    (spy-on 'cider-sync-request:resource :and-return-value nil)
+    (let* ((seen 'not-called)
+           (cider-prompt-for-symbol nil)
+           (current-prefix-arg nil)
+           (callback (lambda ()
+                       (interactive)
+                       (setq seen cider--find-dwim-unresolved))))
+      (cider--find-dwim "no-such-var" callback)
+      (expect seen :to-be t))))
 
 (describe "cider--find-keyword-loc"
   (it "finds the given keyword, discarding false positives"

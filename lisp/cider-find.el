@@ -77,6 +77,9 @@ thing at point."
       (cider-find-dwim symbol-file)
     (user-error "No variable or resource here")))
 
+(defvar cider--find-dwim-unresolved nil
+  "Non-nil while `cider-find-dwim' asks again for a name it could not resolve.")
+
 (defun cider--find-dwim (symbol-file callback &optional other-window)
   "Find the SYMBOL-FILE at point.
 CALLBACK upon failure to invoke prompt if not prompted previously.
@@ -89,7 +92,8 @@ Show results in a different window if OTHER-WINDOW is true."
           (cider-jump-to buffer 0 other-window)
         (if (cider--prompt-for-symbol-p current-prefix-arg)
             (user-error "Resource or var %s not resolved" symbol-file)
-          (let ((current-prefix-arg (if current-prefix-arg nil '(4))))
+          (let ((current-prefix-arg (if current-prefix-arg nil '(4)))
+                (cider--find-dwim-unresolved t))
             (call-interactively callback)))))))
 
 (defun cider--find-dwim-thing-at-point ()
@@ -102,11 +106,21 @@ characters such as `?' and `!' that `thing-at-point' filename mode drops."
     (or (cider-symbol-at-point) (thing-at-point 'filename))))
 
 (defun cider--find-dwim-interactive (prompt)
-  "Get interactive arguments for jump-to functions using PROMPT as needed."
+  "Get interactive arguments for jump-to functions using PROMPT as needed.
+A name that was just looked up in vain is put in the minibuffer to be
+corrected, as it makes no default."
   (let ((thing (cider--find-dwim-thing-at-point)))
-    (if (cider--prompt-for-symbol-p current-prefix-arg)
-        (list (cider-read-from-minibuffer prompt thing))
-      (list (or thing "")))))  ; No prompt.
+    (cond
+     ((not (cider--prompt-for-symbol-p current-prefix-arg))
+      (list (or thing "")))             ; No prompt.
+     (cider--find-dwim-unresolved
+      (list (cider-read-from-minibuffer prompt nil nil thing
+                                        'cider-symbol-history
+                                        #'cider--symbol-suggestions)))
+     (t
+      (list (cider-read-from-minibuffer prompt thing nil nil
+                                        'cider-symbol-history
+                                        #'cider--symbol-suggestions))))))
 
 (defun cider-find-dwim-other-window (symbol-file)
   "Jump to SYMBOL-FILE at point, place results in other window."
@@ -138,10 +152,10 @@ value is thing at point."
   (interactive
    (list
     (if (cider--prompt-for-symbol-p current-prefix-arg)
-        (completing-read "Resource: "
-                         (cider-sync-request:resources-list)
-                         nil nil
-                         (thing-at-point 'filename))
+        (let ((default (thing-at-point 'filename t)))
+          (completing-read (format-prompt "Resource" default)
+                           (cider-sync-request:resources-list)
+                           nil nil nil nil default))
       (or (thing-at-point 'filename) ""))))
   (when (string-empty-p path)
     (error "Cannot find resource for empty path"))
@@ -272,9 +286,9 @@ thing at point."
   (cider-ensure-session)
   (let* ((kw (let ((kw-at-point (cider-symbol-at-point 'look-back)))
                (if (cider--prompt-for-symbol-p arg)
-                   (read-string
-                    (format-prompt "Keyword" kw-at-point)
-                    nil nil kw-at-point)
+                   ;; typing a colon completes over the known keywords
+                   (cider-read-from-minibuffer "Keyword" kw-at-point nil nil
+                                               'cider-symbol-history #'ignore)
                  kw-at-point)))
          (before (buffer-list))
          (result (if kw

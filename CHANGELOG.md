@@ -28,6 +28,7 @@
 
 ### Changes
 
+- [#4248](https://github.com/clojure-emacs/cider/pull/4248): Complete keywords in the prompt of `cider-find-keyword`, offer the file name at point as a default in `cider-find-resource`, and have `cider-find-dwim` hand back a name it could not resolve for correcting.
 - [#4248](https://github.com/clojure-emacs/cider/pull/4248): Complete the symbol in the prompts of `cider-who-calls`, `cider-who-implements`, `cider-who-macroexpands` and their relatives, and in `cider-run`, which offers `-main` as the default.
 - [#4247](https://github.com/clojure-emacs/cider/pull/4247): Read namespaces through one prompt that keeps them in a history of their own, offers the namespace of the buffer on `M-n`, and defaults to it in `cider-browse-ns` and `cider-profile-ns-toggle`.
 - [#4247](https://github.com/clojure-emacs/cider/pull/4247): Have `M-n` in a prompt go on from the default to the definition around point and its qualified name (symbol prompts) or to the region and `*1` (expression prompts).
