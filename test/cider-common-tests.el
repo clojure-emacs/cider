@@ -29,6 +29,7 @@
 
 (require 'buttercup)
 (require 'cus-edit)
+(require 'mule-util)
 (require 'wid-edit)
 (require 'cider-common)
 (require 'cider-session)
@@ -292,8 +293,112 @@
   (it "uses the plain minibuffer read by default"
     (let ((cider-use-completing-read-for-symbol nil))
       (expect (cider--read-symbol "Sym" "map") :to-equal "via-minibuffer")
-      (expect 'cider-read-from-minibuffer :to-have-been-called-with "Sym" "map")
+      (expect 'cider-read-from-minibuffer :to-have-been-called-with "Sym" "map" nil nil 'cider-symbol-history)
       (expect 'cider-completing-read-symbol :not :to-have-been-called))))
+
+(describe "cider--format-prompt"
+  (it "drops the colon the prompt came with"
+    (expect (cider--format-prompt "Doc for: ") :to-equal "Doc for: ")
+    (expect (cider--format-prompt "Doc for") :to-equal "Doc for: "))
+
+  (it "shows the default the way `format-prompt' does"
+    (let ((minibuffer-default-prompt-format " [%s]"))
+      (expect (cider--format-prompt "Doc for: " "map") :to-equal "Doc for [map]: ")))
+
+  (it "leaves out an empty default"
+    (expect (cider--format-prompt "Doc for" "") :to-equal "Doc for: "))
+
+  (it "shows only the start of a long default"
+    (let ((minibuffer-default-prompt-format " [%s]")
+          (truncate-string-ellipsis "..."))
+      (expect (cider--format-prompt "Inspect" (make-string 60 ?x))
+              :to-equal (format "Inspect [%s...]: " (make-string 37 ?x)))))
+
+  (it "shows only the first line of a default spanning several"
+    (let ((minibuffer-default-prompt-format " [%s]")
+          (truncate-string-ellipsis "..."))
+      (expect (cider--format-prompt "Inspect" "(let [a 1]\n  a)")
+              :to-equal "Inspect [(let [a 1]...]: "))))
+
+(describe "cider-read-from-minibuffer"
+  (before-each
+    (spy-on 'cider-current-ns :and-return-value "some.ns"))
+
+  (it "offers the value as a default, whether or not the prompt has a colon"
+    (spy-on 'read-from-minibuffer :and-return-value "")
+    (let ((minibuffer-default-prompt-format " [%s]"))
+      (expect (cider-read-from-minibuffer "Inspect expression: " "(foo)")
+              :to-equal "(foo)")
+      (expect 'read-from-minibuffer :to-have-been-called-with
+              "Inspect expression [(foo)]: " nil cider-minibuffer-map nil
+              'cider-minibuffer-history "(foo)")))
+
+  (it "returns what was typed over the default"
+    (spy-on 'read-from-minibuffer :and-return-value "(bar)")
+    (expect (cider-read-from-minibuffer "Inspect expression" "(foo)")
+            :to-equal "(bar)"))
+
+  (it "returns an empty string when there is no default"
+    (spy-on 'read-from-minibuffer :and-return-value "")
+    (expect (cider-read-from-minibuffer "Inspect expression") :to-equal ""))
+
+  (it "uses the prompt as it is with SKIP-COLON"
+    (spy-on 'read-from-minibuffer :and-return-value "")
+    (cider-read-from-minibuffer "user> " nil 'skip-colon)
+    (expect (car (spy-calls-args-for 'read-from-minibuffer 0)) :to-equal "user> "))
+
+  (it "passes the initial input and the history on"
+    (spy-on 'read-from-minibuffer :and-return-value "(foo 1)")
+    (cider-read-from-minibuffer "Clojure Eval" nil nil '("(foo)" . 5) 'some-history)
+    (expect 'read-from-minibuffer :to-have-been-called-with
+            "Clojure Eval: " '("(foo)" . 5) cider-minibuffer-map nil
+            'some-history nil)))
+
+(describe "cider-read-from-minibuffer with a cons for a default"
+  (it "starts the minibuffer with it, as it used to"
+    (spy-on 'cider-current-ns :and-return-value "some.ns")
+    (spy-on 'read-from-minibuffer :and-return-value "(foo 1)")
+    (cider-read-from-minibuffer "Clojure Eval: " '("(foo)" . 5))
+    (expect 'read-from-minibuffer :to-have-been-called-with
+            "Clojure Eval: " '("(foo)" . 5) cider-minibuffer-map nil
+            'cider-minibuffer-history nil)))
+
+(describe "cider--minibuffer-setup-function"
+  (it "gives the minibuffer the namespace of the buffer it was called from"
+    (spy-on 'cider-current-ns :and-return-value "some.ns")
+    (let ((setup (cider--minibuffer-setup-function)))
+      (with-temp-buffer
+        (funcall setup)
+        (expect cider-buffer-ns :to-equal "some.ns")
+        (expect (memq #'cider-complete-at-point completion-at-point-functions)
+                :to-be nil))))
+
+  (it "leaves the namespace alone when the calling buffer has none"
+    (spy-on 'cider-current-ns :and-return-value nil)
+    (let ((setup (cider--minibuffer-setup-function)))
+      (with-temp-buffer
+        (funcall setup)
+        (expect cider-buffer-ns :to-be nil))))
+
+  (it "completes the symbol at point when asked to"
+    (spy-on 'cider-current-ns :and-return-value "some.ns")
+    (let ((setup (cider--minibuffer-setup-function 'capf)))
+      (with-temp-buffer
+        (funcall setup)
+        (expect (memq #'cider-complete-at-point completion-at-point-functions)
+                :to-be-truthy)))))
+
+(describe "cider-completing-read-symbol"
+  (it "keeps symbols in a history of their own and cleans the prompt up"
+    (spy-on 'cider-current-ns :and-return-value "some.ns")
+    (spy-on 'cider--symbol-completion-table :and-return-value 'the-table)
+    (spy-on 'completing-read :and-return-value "")
+    (let ((minibuffer-default-prompt-format " [%s]"))
+      (expect (cider-completing-read-symbol "Undefine symbol: " "map")
+              :to-equal "map")
+      (expect 'completing-read :to-have-been-called-with
+              "Undefine symbol [map]: " 'the-table nil nil nil
+              'cider-symbol-history "map"))))
 
 (describe "cider--path-translations-p"
   (it "accepts an alist of strings, which is what a project may set"
