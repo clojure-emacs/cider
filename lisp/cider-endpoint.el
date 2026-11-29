@@ -347,18 +347,18 @@ is what the form-init pattern below matches."
 (defun cider--running-local-nrepl-paths ()
   "Retrieve project paths of running nREPL servers.
 Do it by looping over the open REPL buffers."
-  (thread-last (buffer-list)
-               (seq-filter
-                (lambda (b)
-                  (string-prefix-p "*cider-repl" (buffer-name b))))
-               (seq-map
-                (lambda (b)
-                  (with-current-buffer b
-                    (when-let* ((params (cider--gather-connect-params))
-                                (dir (plist-get params :project-dir))
-                                (port (plist-get params :port)))
-                      (list dir (nrepl--normalize-port port))))))
-               (seq-filter #'identity)))
+  (let (pairs)
+    (dolist (buffer (buffer-list))
+      (with-current-buffer buffer
+        (let ((dir nrepl-project-dir)
+              (port (plist-get nrepl-endpoint :port)))
+          ;; Other buffers share the name prefix (the REPL help, the history),
+          ;; and those have no endpoint.
+          (when (and (string-prefix-p "*cider-repl" (buffer-name))
+                     dir
+                     port)
+            (push (list dir (nrepl--normalize-port port)) pairs)))))
+    (nreverse pairs)))
 
 (defcustom cider-running-nrepl-paths-cache-ttl 5.0
   "How long, in seconds, to cache the running-nREPL path scan.
