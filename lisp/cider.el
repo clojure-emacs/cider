@@ -452,7 +452,9 @@ their supplied or default values."
 (defun cider ()
   "Start a connection of any type interactively."
   (interactive)
-  (when-let* ((command (intern (completing-read "Select command: " cider-connection-init-commands))))
+  (when-let* ((command (intern (completing-read "Select command: "
+                                                   (cider--completion-table-with-category
+                                                    cider-connection-init-commands 'command)))))
     (call-interactively command)))
 
 

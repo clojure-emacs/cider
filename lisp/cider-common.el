@@ -323,7 +323,9 @@ buffer and a namespace named at point are offered after it."
         (lambda ()
           (setq-local minibuffer-default-add-function
                       (cider--minibuffer-suggestions suggestions)))
-      (completing-read (cider--format-prompt prompt default) namespaces
+      (completing-read (cider--format-prompt prompt default)
+                       (cider--completion-table-with-category
+                        namespaces 'cider-namespace)
                        nil nil nil 'cider-namespace-history default))))
 
 (defun cider-read-symbol-name (prompt callback)

@@ -551,8 +551,10 @@ PARAMS is a plist as received by `cider-repl-create'."
             ((and (< 1 (length sorted-repls))
                   (memq cider-reuse-dead-repls '(prompt auto)))
              (if (y-or-n-p "Dead REPL buffers exist.  Select one to reuse? ")
-                 (get-buffer (completing-read "REPL buffer to reuse: " (mapcar #'buffer-name sorted-repls)
-                                              nil t nil nil (car sorted-repls)))
+                 (get-buffer (completing-read "REPL buffer to reuse: "
+                                              (cider--completion-table-with-category
+                                               (mapcar #'buffer-name sorted-repls) 'buffer)
+                                              nil t nil nil (buffer-name (car sorted-repls))))
                (and (y-or-n-p "Kill all dead REPL buffers?")
                     (mapc #'kill-buffer sorted-repls)
                     nil)))

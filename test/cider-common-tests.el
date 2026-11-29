@@ -464,9 +464,14 @@
     (spy-on 'completing-read :and-return-value "b.ns")
     (let ((minibuffer-default-prompt-format " [%s]"))
       (expect (cider--read-ns "Browse namespace" "a.ns") :to-equal "b.ns")
-      (expect 'completing-read :to-have-been-called-with
-              "Browse namespace [a.ns]: " '("a.ns" "b.ns") nil nil nil
-              'cider-namespace-history "a.ns")))
+      (let ((args (spy-calls-args-for 'completing-read 0)))
+        (expect (car args) :to-equal "Browse namespace [a.ns]: ")
+        (expect (all-completions "" (nth 1 args)) :to-equal '("a.ns" "b.ns"))
+        (expect (completion-metadata-get (completion-metadata "" (nth 1 args) nil)
+                                         'category)
+                :to-be 'cider-namespace)
+        (expect (nthcdr 2 args)
+                :to-equal '(nil nil nil cider-namespace-history "a.ns")))))
 
   (it "takes the text properties off the default"
     (spy-on 'completing-read :and-return-value "a.ns")
