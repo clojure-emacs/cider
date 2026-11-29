@@ -59,6 +59,23 @@
       (expect (plist-get cats :macros) :to-equal '("a-macro"))
       (expect (plist-get cats :functions) :to-be nil))))
 
+(describe "cider-mode"
+  (it "leaves the styles chosen for the cider completion category alone"
+    (let ((completion-category-overrides '((cider (styles orderless))))
+          (cider-completion--style-configured nil))
+      (with-clojure-buffer ""
+        (cider-mode 1)
+        (cider-mode -1))
+      (expect completion-category-overrides :to-equal '((cider (styles orderless))))))
+
+  (it "enables the cider completion style when nothing was chosen"
+    (let ((completion-category-overrides nil)
+          (cider-completion--style-configured nil))
+      (with-clojure-buffer ""
+        (cider-mode 1)
+        (cider-mode -1))
+      (expect completion-category-overrides :to-equal '((cider (styles cider basic)))))))
+
 (provide 'cider-mode-tests)
 
 ;;; cider-mode-tests.el ends here
