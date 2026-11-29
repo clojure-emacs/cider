@@ -41,21 +41,44 @@
     (expect (cider-locate-running-nrepl-ports "from-dir")
             :to-equal '(("from-dir" "4567") ("lein" "1234") ("local" "2345") ("non-lein" "3456")))))
 
+(defvar cider-endpoint-tests--dir "/cider-endpoint-tests/"
+  "The project directory of the REPL buffers the specs make up.")
+
+(defun cider-endpoint-tests--repl-buffer (name endpoint)
+  "Return a buffer called NAME that looks like a REPL connected to ENDPOINT."
+  (with-current-buffer (generate-new-buffer name)
+    (setq nrepl-project-dir cider-endpoint-tests--dir
+          nrepl-endpoint endpoint)
+    (current-buffer)))
+
+(defun cider-endpoint-tests--local-ports ()
+  "Return the ports `cider--running-local-nrepl-paths' has for the specs' project.
+Leaves out whatever REPL buffers other specs left behind."
+  (mapcar #'cadr
+          (seq-filter (lambda (pair) (equal (car pair) cider-endpoint-tests--dir))
+                      (cider--running-local-nrepl-paths))))
+
 (describe "cider--running-local-nrepl-paths"
+  :var (buffers)
+  (after-each
+    (mapc #'kill-buffer buffers)
+    (setq buffers nil))
+
   (it "offers the port of an open REPL buffer as a plain string"
-    (spy-on 'cider--gather-connect-params
-            :and-return-value '(:project-dir "/proj/" :host "localhost" :port "2345"))
-    (with-current-buffer (get-buffer-create "*cider-repl fake*")
-      (unwind-protect
-          (expect (cider--running-local-nrepl-paths) :to-equal '(("/proj/" "2345")))
-        (kill-buffer))))
+    (push (cider-endpoint-tests--repl-buffer "*cider-repl fake*" '(:host "localhost" :port "2345"))
+          buffers)
+    (expect (cider-endpoint-tests--local-ports) :to-equal '("2345")))
+
   (it "stringifies a numeric port"
-    (spy-on 'cider--gather-connect-params
-            :and-return-value '(:project-dir "/proj/" :host "localhost" :port 2345))
-    (with-current-buffer (get-buffer-create "*cider-repl fake*")
-      (unwind-protect
-          (expect (cider--running-local-nrepl-paths) :to-equal '(("/proj/" "2345")))
-        (kill-buffer)))))
+    (push (cider-endpoint-tests--repl-buffer "*cider-repl fake*" '(:host "localhost" :port 2345))
+          buffers)
+    (expect (cider-endpoint-tests--local-ports) :to-equal '("2345")))
+
+  (it "skips the buffers that share the name prefix but aren't REPLs"
+    (push (cider-endpoint-tests--repl-buffer "*cider-repl fake*" '(:host "localhost" :port "2345"))
+          buffers)
+    (push (cider-endpoint-tests--repl-buffer "*cider-repl-help*" nil) buffers)
+    (expect (cider-endpoint-tests--local-ports) :to-equal '("2345"))))
 
 (describe "cider--running-nrepl-paths cache"
   (before-each
