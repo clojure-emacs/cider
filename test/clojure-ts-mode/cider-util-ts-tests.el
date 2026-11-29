@@ -31,6 +31,7 @@
 (require 'buttercup)
 (require 'clojure-ts-mode)
 (require 'cider-util)
+(require 'cider-eval)
 
 (defun with-clojure-ts-buffer--go-to-point ()
   (when (search-forward "|" nil 'noerror)
@@ -109,5 +110,33 @@ buffer."
     (with-clojure-ts-buffer "(comment (+ 1| 2))"
       (let ((clojure-ts-toplevel-inside-comment-form nil))
         (expect (cider-defun-at-point) :to-equal "(+ 1 2)")))))
+
+(describe "cider-eval-defun-up-to-point inside a comment form"
+  (before-each
+    (spy-on 'cider-interactive-eval))
+
+  (it "starts from the enclosed form"
+    (with-clojure-ts-buffer "(comment\n  (+ 1 2)\n  (let [b \"str\"]\n    (-> b keyword|)))"
+      (cider-eval-defun-up-to-point)
+      (expect (car (spy-calls-args-for 'cider-interactive-eval 0))
+              :to-equal "(let [b \"str\"]\n    (-> b keyword))")))
+
+  (it "takes the enclosed form before point when point is in none"
+    (with-clojure-ts-buffer "(comment\n  (+ 1 2) |\n  (* 3 4))"
+      (cider-eval-defun-up-to-point)
+      (expect (car (spy-calls-args-for 'cider-interactive-eval 0))
+              :to-equal "(+ 1 2) ")))
+
+  (it "takes the comment form when there is no enclosed form to take"
+    (with-clojure-ts-buffer "(comment\n  (+ 1 2)\n  (* 3 4))|\n(def xyz 2)"
+      (cider-eval-defun-up-to-point)
+      (expect (car (spy-calls-args-for 'cider-interactive-eval 0))
+              :to-equal "(comment\n  (+ 1 2)\n  (* 3 4))"))
+    ;; on the `comment' symbol it is the list that gets closed, the symbol
+    ;; doesn't go out alone
+    (with-clojure-ts-buffer "(comment|\n  (+ 1 2))"
+      (cider-eval-defun-up-to-point)
+      (expect (car (spy-calls-args-for 'cider-interactive-eval 1))
+              :to-equal "(comment)"))))
 
 (provide 'cider-ts-util-tests)

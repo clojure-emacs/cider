@@ -773,7 +773,48 @@
       (cider-eval-defun-to-comment)
       (let ((bounds (nth 2 (spy-calls-args-for 'cider-interactive-eval 0))))
         (expect (apply #'buffer-substring-no-properties bounds)
-                :to-equal "(+ 1 2)")))))
+                :to-equal "(+ 1 2)"))))
+
+  (it "cider-eval-defun-up-to-point starts from the enclosed form"
+    (spy-on 'cider-interactive-eval)
+    (with-clojure-buffer "(comment\n  (+ 1 2)\n  (let [b \"str\"]\n    (-> b keyword|)))"
+      (cider-eval-defun-up-to-point)
+      (expect (car (spy-calls-args-for 'cider-interactive-eval 0))
+              :to-equal "(let [b \"str\"]\n    (-> b keyword))"))
+    (with-clojure-buffer "(defn xyz [b]\n  (-> b keyword|))"
+      (cider-eval-defun-up-to-point)
+      (expect (car (spy-calls-args-for 'cider-interactive-eval 1))
+              :to-equal "(defn xyz [b]\n  (-> b keyword))")))
+
+  (it "cider-eval-defun-up-to-point takes the enclosed form before point when point is in none"
+    (spy-on 'cider-interactive-eval)
+    (with-clojure-buffer "(comment\n  (+ 1 2) |\n  (* 3 4))"
+      (cider-eval-defun-up-to-point)
+      (expect (car (spy-calls-args-for 'cider-interactive-eval 0))
+              :to-equal "(+ 1 2) "))
+    (with-clojure-buffer "(comment\n  (+ 1 2)\n  |(* 3 4))"
+      (cider-eval-defun-up-to-point)
+      (expect (car (spy-calls-args-for 'cider-interactive-eval 1))
+              :to-equal "(+ 1 2)\n  "))
+    (with-clojure-buffer "(comment\n  ^:xyz (with-meta [1 |2] {}))"
+      (cider-eval-defun-up-to-point)
+      (expect (car (spy-calls-args-for 'cider-interactive-eval 2))
+              :to-equal "^:xyz (with-meta [1 ])")))
+
+  (it "cider-eval-defun-up-to-point takes the comment form when there is no enclosed form to take"
+    (spy-on 'cider-interactive-eval)
+    (with-clojure-buffer "(comment\n  (+ 1 2)\n  (* 3 4))|\n(def xyz 2)"
+      (cider-eval-defun-up-to-point)
+      (expect (car (spy-calls-args-for 'cider-interactive-eval 0))
+              :to-equal "(comment\n  (+ 1 2)\n  (* 3 4))"))
+    (with-clojure-buffer "(comment\n  |(+ 1 2)\n  (* 3 4))"
+      (cider-eval-defun-up-to-point)
+      (expect (car (spy-calls-args-for 'cider-interactive-eval 1))
+              :to-equal "(comment\n  )"))
+    (with-clojure-buffer "(comment|\n  (+ 1 2))"
+      (cider-eval-defun-up-to-point)
+      (expect (car (spy-calls-args-for 'cider-interactive-eval 2))
+              :to-equal "(comment)"))))
 
 (describe "cider-eval-defun-at-point"
   (it "targets the enclosed form inside a comment form, like cider-eval-dwim"
