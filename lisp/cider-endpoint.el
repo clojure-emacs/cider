@@ -358,7 +358,9 @@ Do it by looping over the open REPL buffers."
                      dir
                      port
                      ;; A REPL keeps its endpoint after its connection is gone.
-                     (process-live-p (get-buffer-process buffer)))
+                     (process-live-p (get-buffer-process buffer))
+                     ;; The "port" of a unix socket is its file name.
+                     (not (plist-get nrepl-endpoint :socket-file)))
             (push (list dir (nrepl--normalize-port port)) pairs)))))
     (nreverse pairs)))
 
