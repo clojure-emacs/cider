@@ -28,6 +28,7 @@
 
 ### Changes
 
+- [#4249](https://github.com/clojure-emacs/cider/pull/4249): Give the namespace, buffer and command prompts a completion category (`cider-namespace`, `buffer`, `command`), so Marginalia, Embark and `completion-category-overrides` can tell what is being picked.
 - [#4248](https://github.com/clojure-emacs/cider/pull/4248): Complete the aliases argument of the jack-in menu over the aliases in the project's `deps.edn` and the user's, with `cider-clojure-cli-aliases` as the default.
 - [#4248](https://github.com/clojure-emacs/cider/pull/4248): Complete keywords in the prompt of `cider-find-keyword`, offer the file name at point as a default in `cider-find-resource`, and have `cider-find-dwim` hand back a name it could not resolve for correcting.
 - [#4248](https://github.com/clojure-emacs/cider/pull/4248): Complete the symbol in the prompts of `cider-who-calls`, `cider-who-implements`, `cider-who-macroexpands` and their relatives, and in `cider-run`, which offers `-main` as the default.

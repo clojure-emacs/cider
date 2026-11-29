@@ -111,6 +111,15 @@ Setting this to nil removes the fontification restriction."
        (cider-clojure-major-mode-p)))
    (buffer-list)))
 
+(defun cider--completion-table-with-category (candidates category)
+  "Return a completion table over CANDIDATES that says they are of CATEGORY.
+The category is what tells the likes of Marginalia and Embark what the
+candidates are, and what `completion-category-overrides' goes by."
+  (lambda (string pred action)
+    (if (eq action 'metadata)
+        `(metadata (category . ,category))
+      (complete-with-action action candidates string pred))))
+
 (defun cider-current-dir ()
   "Return the directory of the current buffer."
   (if buffer-file-name

@@ -361,7 +361,9 @@ The KEYS are used to lookup the values and are joined by SEPARATOR."
 (defun cider-log--read-buffer (&optional prompt initial-input history)
   "Read the log buffer name using PROMPT, INITIAL-INPUT and HISTORY."
   (let ((table (seq-map #'buffer-name (cider-log--buffers-in-major-mode 'cider-log-mode))))
-    (completing-read (or prompt "Buffer: ") table nil nil
+    (completing-read (or prompt "Buffer: ")
+                     (cider--completion-table-with-category table 'buffer)
+                     nil nil
                      (or initial-input cider-log-buffer)
                      history cider-log-buffer)))
 

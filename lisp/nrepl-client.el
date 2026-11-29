@@ -1537,7 +1537,11 @@ it; the log then fills as nREPL traffic flows."
       (_ (pop-to-buffer
           (get-buffer
            (completing-read "nREPL messages buffer: "
-                            (mapcar #'buffer-name buffers)
+                            (let ((names (mapcar #'buffer-name buffers)))
+                              (lambda (string pred action)
+                                (if (eq action 'metadata)
+                                    '(metadata (category . buffer))
+                                  (complete-with-action action names string pred))))
                             nil t)))))))
 
 ;; The colors below are a qualitative palette: their only job is to tell one

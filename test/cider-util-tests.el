@@ -55,6 +55,19 @@
 
 (defvar some-cider-hook)
 
+(describe "cider--completion-table-with-category"
+  (it "completes over the candidates and names their category"
+    (let ((table (cider--completion-table-with-category '("alpha" "beta") 'buffer)))
+      (expect (all-completions "a" table) :to-equal '("alpha"))
+      (expect (try-completion "be" table) :to-equal "beta")
+      (expect (test-completion "beta" table) :to-be-truthy)
+      (expect (completion-metadata-get (completion-metadata "" table nil) 'category)
+              :to-be 'buffer)))
+
+  (it "takes symbols for candidates"
+    (let ((table (cider--completion-table-with-category '(cider-connect-clj) 'command)))
+      (expect (all-completions "cider-c" table) :to-equal '("cider-connect-clj")))))
+
 (describe "cider-run-chained-hook"
   :var (some-cider-hook)
 
