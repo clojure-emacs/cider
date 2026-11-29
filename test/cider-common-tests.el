@@ -418,6 +418,15 @@
       (expect (funcall (cider--minibuffer-suggestions (lambda () (list "b.ns"))))
               :to-equal '("b.ns" "a.ns"))))
 
+  (it "takes the text properties off the suggestions"
+    (spy-on 'minibuffer-selected-window :and-return-value (selected-window))
+    (spy-on 'minibuffer-default-add-completions :and-return-value nil)
+    (let ((minibuffer-default nil))
+      (expect (text-properties-at
+               0 (car (funcall (cider--minibuffer-suggestions
+                                (lambda () (list (propertize "a.ns" 'face 'bold)))))))
+              :to-be nil)))
+
   (it "computes nothing until it is called"
     (let ((called nil))
       (cider--minibuffer-suggestions (lambda () (setq called t) nil))
@@ -446,6 +455,30 @@
       (let ((transient-mark-mode t)
             (mark-active t))
         (expect (nth 1 (cider--expression-suggestions)) :to-equal "(inc 1) ")))))
+
+(describe "cider--read-ns"
+  (before-each
+    (spy-on 'cider-sync-request:ns-list :and-return-value '("a.ns" "b.ns")))
+
+  (it "completes over the loaded namespaces with a history of their own"
+    (spy-on 'completing-read :and-return-value "b.ns")
+    (let ((minibuffer-default-prompt-format " [%s]"))
+      (expect (cider--read-ns "Browse namespace" "a.ns") :to-equal "b.ns")
+      (expect 'completing-read :to-have-been-called-with
+              "Browse namespace [a.ns]: " '("a.ns" "b.ns") nil nil nil
+              'cider-namespace-history "a.ns")))
+
+  (it "takes the text properties off the default"
+    (spy-on 'completing-read :and-return-value "a.ns")
+    (cider--read-ns "Browse namespace" (propertize "a.ns" 'face 'bold))
+    (expect (text-properties-at 0 (car (last (spy-calls-args-for 'completing-read 0))))
+            :to-be nil))
+
+  (it "names no default when there is none"
+    (spy-on 'completing-read :and-return-value "")
+    (expect (cider--read-ns "Find namespace") :to-equal "")
+    (expect (car (spy-calls-args-for 'completing-read 0))
+            :to-equal "Find namespace: ")))
 
 (describe "cider--path-translations-p"
   (it "accepts an alist of strings, which is what a project may set"

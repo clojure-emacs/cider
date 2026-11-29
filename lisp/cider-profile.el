@@ -100,8 +100,7 @@ If optional argument QUERY is non-nil, prompt for ns.  Otherwise use
 current ns."
   (interactive "P")
   (let ((ns (if query
-                (completing-read "Toggle profiling for ns: "
-                                 (cider-sync-request:ns-list))
+                (cider--read-ns "Toggle profiling for ns" (cider-current-ns))
               (cider-current-ns))))
     (cider-nrepl-send-request
      `("op" "cider/profile-toggle-ns"

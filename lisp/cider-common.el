@@ -202,7 +202,8 @@ completion candidates, if the prompt has any, last."
                        (with-selected-window window
                          (funcall suggestions)))))
       (delete-dups (append (ensure-list minibuffer-default)
-                           (delq nil suggested)
+                           (mapcar #'substring-no-properties
+                                   (delq nil suggested))
                            (minibuffer-default-add-completions))))))
 
 (defun cider--symbol-suggestions ()
@@ -300,6 +301,30 @@ Dispatches on `cider-use-completing-read-for-symbol' between the
       (cider-completing-read-symbol prompt default)
     (cider-read-from-minibuffer prompt default nil nil 'cider-symbol-history
                                 #'cider--symbol-suggestions)))
+
+(defvar cider-namespace-history '()
+  "History list of namespaces read from the minibuffer.")
+
+(declare-function cider-sync-request:ns-list "cider-client")
+
+(defun cider--read-ns (prompt &optional default)
+  "Read the name of a namespace with PROMPT, completing over the loaded ones.
+DEFAULT, if non-nil, is shown in the prompt and returned when nothing is
+typed, which returns an empty string otherwise.  The namespace of the
+buffer and a namespace named at point are offered after it."
+  (let* ((namespaces (cider-sync-request:ns-list))
+         ;; the name of a namespace taken from a buffer is fontified
+         (default (and default (substring-no-properties default)))
+         (suggestions (lambda ()
+                        (list (cider-current-ns 'no-default)
+                              (car (member (cider-symbol-at-point 'look-back)
+                                           namespaces))))))
+    (minibuffer-with-setup-hook
+        (lambda ()
+          (setq-local minibuffer-default-add-function
+                      (cider--minibuffer-suggestions suggestions)))
+      (completing-read (cider--format-prompt prompt default) namespaces
+                       nil nil nil 'cider-namespace-history default))))
 
 (defun cider-read-symbol-name (prompt callback)
   "Read a symbol name using PROMPT with a default of the one at point.

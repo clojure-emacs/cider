@@ -135,12 +135,9 @@ A link to the full ClojureDocs entry is shown when more examples exist."
 
 (declare-function cider-sync-request:ns-list "cider-client")
 
-(defun cider-doc--read-apropos-ns (prompt initial-input history)
-  "Read a namespace to limit an apropos search to.
-PROMPT, INITIAL-INPUT and HISTORY are passed to `completing-read'."
-  (let ((ns (completing-read prompt
-                             (cider-sync-request:ns-list)
-                             nil nil initial-input history)))
+(defun cider-doc--read-apropos-ns (prompt _initial-input _history)
+  "Read a namespace to limit an apropos search to, with PROMPT."
+  (let ((ns (cider--read-ns prompt)))
     (unless (string-empty-p ns) ns)))
 
 (defun cider-doc--apropos-args (args)

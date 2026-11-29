@@ -422,7 +422,7 @@ var-meta map."
 ;;;###autoload
 (defun cider-browse-ns (namespace)
   "List all NAMESPACE's vars."
-  (interactive (list (completing-read "Browse namespace: " (cider-sync-request:ns-list))))
+  (interactive (list (cider--read-ns "Browse namespace" (cider-current-ns))))
   (let ((vars (cider-browse-ns--combined-vars-with-meta namespace)))
     (when (and (nrepl-dict-empty-p vars)
                (not (cider-ns-loaded-p namespace)))

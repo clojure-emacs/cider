@@ -28,6 +28,7 @@
 
 ### Changes
 
+- [#4247](https://github.com/clojure-emacs/cider/pull/4247): Read namespaces through one prompt that keeps them in a history of their own, offers the namespace of the buffer on `M-n`, and defaults to it in `cider-browse-ns` and `cider-profile-ns-toggle`.
 - [#4247](https://github.com/clojure-emacs/cider/pull/4247): Have `M-n` in a prompt go on from the default to the definition around point and its qualified name (symbol prompts) or to the region and `*1` (expression prompts).
 - [#4246](https://github.com/clojure-emacs/cider/pull/4246): Offer the symbol or form at point as a default in every prompt that reads Clojure instead of typing it into some of them, complete there in the namespace of the buffer the command was called from, and keep symbols and test selectors in histories of their own.
 - [#4246](https://github.com/clojure-emacs/cider/pull/4246): Show the default of the prompts that spelled it out by hand through `format-prompt`, so they follow `minibuffer-default-prompt-format`, and stop the keyword prompt of `cider-find-keyword` from offering `nil`.
