@@ -356,7 +356,9 @@ Do it by looping over the open REPL buffers."
           ;; and those have no endpoint.
           (when (and (string-prefix-p "*cider-repl" (buffer-name))
                      dir
-                     port)
+                     port
+                     ;; A REPL keeps its endpoint after its connection is gone.
+                     (process-live-p (get-buffer-process buffer)))
             (push (list dir (nrepl--normalize-port port)) pairs)))))
     (nreverse pairs)))
 
