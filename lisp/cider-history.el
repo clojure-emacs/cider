@@ -263,9 +263,7 @@ Controlled by variable `cider-history-resize-window'."
 Prompts with MSG; previous entry is default if USE-DEFAULT-P."
   (let* ((default (car regexp-history))
          (prompt (if (and default use-default-p)
-                     (format "%s for regexp (default `%s'): "
-                             msg
-                             default)
+                     (format-prompt "%s for regexp" default msg)
                    (format "%s (regexp): " msg)))
          (input
           (read-from-minibuffer prompt nil nil nil 'regexp-history

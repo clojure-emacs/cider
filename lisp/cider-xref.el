@@ -200,8 +200,8 @@ function `cider-who-calls' is usually the better tool."
   (let* ((first-action-key (car (car cider-xref-actions)))
          (action-key (if (= 1 (length cider-xref-actions))
                          first-action-key
-                       (completing-read (format "Choose action to apply to `%s` (default %s): "
-                                                symbol first-action-key)
+                       (completing-read (format-prompt "Choose action to apply to `%s'"
+                                                       first-action-key symbol)
                                         cider-xref-actions nil nil nil nil first-action-key)))
          (action-fn (cdr (assoc action-key cider-xref-actions))))
     (if action-fn

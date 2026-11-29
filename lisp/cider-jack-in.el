@@ -1029,7 +1029,7 @@ PROJECT-DIR defaults to the current project."
           (multiple-project-choices
            (intern
             (completing-read
-             (format "Which command should be used (default %s): " default)
+             (format-prompt "Which command should be used" default)
              choices nil t nil nil default)))
           (choices
            (car choices))
