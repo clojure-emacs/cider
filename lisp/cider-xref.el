@@ -159,7 +159,7 @@ The results are textual matches and can include false positives such as
 shadowing locals or same-named vars from a different namespace."
   (interactive)
   (let ((symbol (or symbol (cider-symbol-at-point)
-                    (read-string "Find references in source for: "))))
+                    (cider--read-symbol "Find references in source for"))))
     (cider-xref--show-source-references symbol)))
 
 (defun cider-xref--show-source-references (symbol)
@@ -179,7 +179,7 @@ same way `cider-xref-fn-refs-in-source' does.  It works for any var, but for a
 function `cider-who-calls' is usually the better tool."
   (interactive)
   (let ((symbol (or symbol (cider-symbol-at-point)
-                    (read-string "Macro use sites of: "))))
+                    (cider--read-symbol "Macro use sites of"))))
     (when-let* ((info (cider-var-info symbol)))
       (unless (string= (nrepl-dict-get info "macro") "true")
         (message "%s doesn't look like a macro; showing its source references anyway"

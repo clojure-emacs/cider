@@ -79,7 +79,7 @@ for the prompt.  Resolves SYMBOL up front, signalling a typo/unloaded-namespace
 hint when it can't be.  OP's availability is enforced by the sender when sent."
   (cider-ensure-session)
   (let* ((symbol (or symbol (cider-symbol-at-point)
-                     (read-string (format "%s: " noun))))
+                     (cider--read-symbol noun)))
          (info (or (cider-var-info symbol)
                    (user-error "%s" (cider-resolution-failure-message symbol))))
          (var (concat (nrepl-dict-get info "ns") "/" (nrepl-dict-get info "name")))
@@ -264,7 +264,7 @@ values only.  Clojure-on-the-JVM only."
   (interactive)
   (cider-ensure-session)
   (let* ((symbol (or symbol (cider-symbol-at-point)
-                     (read-string "Implementations of: ")))
+                     (cider--read-symbol "Implementations of")))
          (info (or (cider-var-info symbol)
                    (user-error "%s" (cider-resolution-failure-message symbol))))
          (var (concat (nrepl-dict-get info "ns") "/" (nrepl-dict-get info "name")))
@@ -366,7 +366,7 @@ loaded Clojure-on-the-JVM code is visible."
   (interactive)
   (cider-ensure-session)
   (let ((symbol (or symbol (cider-symbol-at-point)
-                    (read-string "Protocols of type: "))))
+                    (cider--read-symbol "Protocols of type"))))
     (cider-xref-tree--show-protocols
      (cider-font-lock-as-clojure symbol)
      (format "Protocols implemented by %s" symbol)
@@ -381,7 +381,7 @@ Clojure-on-the-JVM code is visible."
   (interactive)
   (cider-ensure-session)
   (let* ((method (or method (cider-symbol-at-point)
-                     (read-string "Protocols with method: ")))
+                     (cider--read-symbol "Protocols with method")))
          ;; drop a namespace qualifier (m/area -> area) but keep a bare `/'
          (method (let ((parts (split-string method "/" t)))
                    (if (cdr parts) (car (last parts)) method))))

@@ -189,7 +189,7 @@ VAR is a fully qualified Clojure variable name as a string."
 (defun cider-run (&optional function)
   "Run -main or FUNCTION, prompting for its namespace if necessary.
 With a prefix argument, prompt for function to run instead of -main."
-  (interactive (list (when current-prefix-arg (read-string "Function name: "))))
+  (interactive (list (when current-prefix-arg (cider--read-symbol "Function name" "-main"))))
   (let ((name (or function "-main")))
     (when-let* ((response (cider-nrepl-sync-request
                            `("op" "cider/ns-list-vars-by-name"
