@@ -1853,7 +1853,12 @@ all ns aliases and var mappings from the namespaces being reloaded"
   "Load all namespaces in the current project."
   (interactive)
   (cider-ensure-session)
-  (when (y-or-n-p "Are you sure you want to load all namespaces in the project? ")
+  (when (y-or-n-p
+         (if-let* ((repl (cider-current-repl))
+                   (dir (buffer-local-value 'nrepl-project-dir repl)))
+             (format "Load all the namespaces of the project in %s? "
+                     (abbreviate-file-name dir))
+           "Load all the namespaces of the project? "))
     (message "Loading all project namespaces...")
     (let ((loaded-ns-count (length (cider-sync-request:ns-load-all))))
       (message "Loaded %d namespaces" loaded-ns-count))))

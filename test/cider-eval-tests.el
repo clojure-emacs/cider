@@ -740,7 +740,23 @@
     (expect (cider-load-all-project-ns) :to-throw 'user-error))
   (it "raises a user error if the op is not supported"
     (spy-on 'cider-nrepl-op-supported-p :and-return-value nil)
-    (expect (cider-load-all-project-ns) :to-throw 'user-error)))
+    (expect (cider-load-all-project-ns) :to-throw 'user-error))
+  (it "names the project it is about to load"
+    (spy-on 'cider-ensure-session)
+    (spy-on 'y-or-n-p :and-return-value nil)
+    (with-temp-buffer
+      (setq-local nrepl-project-dir "/some/project/")
+      (spy-on 'cider-current-repl :and-return-value (current-buffer))
+      (cider-load-all-project-ns))
+    (expect 'y-or-n-p :to-have-been-called-with
+            "Load all the namespaces of the project in /some/project/? "))
+  (it "still asks when there is no REPL to name the project of"
+    (spy-on 'cider-ensure-session)
+    (spy-on 'cider-current-repl :and-return-value nil)
+    (spy-on 'y-or-n-p :and-return-value nil)
+    (cider-load-all-project-ns)
+    (expect 'y-or-n-p :to-have-been-called-with
+            "Load all the namespaces of the project? ")))
 
 (describe "cider-load-file"
   (it "works as expected in empty Clojure buffers"

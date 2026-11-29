@@ -28,6 +28,7 @@
 
 ### Changes
 
+- [#4250](https://github.com/clojure-emacs/cider/pull/4250): Name the buffer, the number of buffers or the project in the yes/no questions about reusing dead REPL buffers and loading all the namespaces of a project.
 - [#4249](https://github.com/clojure-emacs/cider/pull/4249): Give the namespace, buffer and command prompts a completion category (`cider-namespace`, `buffer`, `command`), so Marginalia, Embark and `completion-category-overrides` can tell what is being picked.
 - [#4248](https://github.com/clojure-emacs/cider/pull/4248): Complete the aliases argument of the jack-in menu over the aliases in the project's `deps.edn` and the user's, with `cider-clojure-cli-aliases` as the default.
 - [#4248](https://github.com/clojure-emacs/cider/pull/4248): Complete keywords in the prompt of `cider-find-keyword`, offer the file name at point as a default in `cider-find-resource`, and have `cider-find-dwim` hand back a name it could not resolve for correcting.
