@@ -53,6 +53,16 @@
       (expect 'cider-xref--var-source-references :to-have-been-called-with "my.ns/when-let")
       (expect shown :to-equal '(ref))))
 
+  (it "reads the macro with completion when there is none at point"
+    (spy-on 'cider-symbol-at-point :and-return-value nil)
+    (spy-on 'cider--read-symbol :and-return-value "my.ns/when-let")
+    (spy-on 'cider-var-info :and-return-value (nrepl-dict "macro" "true"))
+    (spy-on 'cider-xref--var-source-references :and-return-value '(ref))
+    (let ((xref-show-xrefs-function (lambda (&rest _) nil)))
+      (cider-who-macroexpands)
+      (expect 'cider--read-symbol :to-have-been-called-with "Macro use sites of")
+      (expect 'cider-xref--var-source-references :to-have-been-called-with "my.ns/when-let")))
+
   (it "notes when the symbol isn't a macro but still searches"
     (spy-on 'cider-var-info :and-return-value (nrepl-dict "macro" "false"))
     (spy-on 'cider-xref--var-source-references :and-return-value '(ref))

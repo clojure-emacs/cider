@@ -39,6 +39,17 @@
     (expect (cider--var-namespace "a.two-three.b/var-c")
             :to-equal "a.two-three.b")))
 
+(describe "cider-run"
+  (it "completes the function to run, with -main as the default"
+    (spy-on 'cider--read-symbol :and-return-value "start")
+    (spy-on 'cider-nrepl-sync-request
+            :and-return-value (nrepl-dict "var-list" "(#'some.ns/start)"))
+    (spy-on 'cider-interactive-eval)
+    (let ((current-prefix-arg '(4)))
+      (call-interactively #'cider-run))
+    (expect 'cider--read-symbol :to-have-been-called-with "Function name" "-main")
+    (expect 'cider-interactive-eval :to-have-been-called-with "(#'some.ns/start)")))
+
 (describe "cider--dynamic-font-lock-symbols"
   (it "categorizes symbols by their nREPL metadata"
     (let* ((cider-font-lock-dynamically t)
