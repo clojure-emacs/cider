@@ -97,6 +97,13 @@ Leaves out whatever REPL buffers other specs left behind."
            "*cider-repl socket*"
            '(:host "local-unix-domain-socket" :port "/tmp/nrepl.sock" :socket-file "/tmp/nrepl.sock"))
           buffers)
+    (expect (cider-endpoint-tests--local-ports) :to-equal '("2345")))
+
+  (it "skips a REPL connected to another host"
+    (push (cider-endpoint-tests--repl-buffer "*cider-repl fake*" '(:host "127.0.0.1" :port "2345"))
+          buffers)
+    (push (cider-endpoint-tests--repl-buffer "*cider-repl remote*" '(:host "build.example.org" :port "7999"))
+          buffers)
     (expect (cider-endpoint-tests--local-ports) :to-equal '("2345"))))
 
 (describe "cider--running-nrepl-paths cache"

@@ -46,6 +46,7 @@
 
 ### Bugs fixed
 
+- [#4188](https://github.com/clojure-emacs/cider/pull/4188): Stop `cider-connect` from suggesting the port of a REPL connected to another host as a port on the local one.
 - [#4188](https://github.com/clojure-emacs/cider/pull/4188): Stop `cider-connect` from suggesting the socket file of a REPL connected through a unix socket as a port.
 - [#4188](https://github.com/clojure-emacs/cider/pull/4188): Stop `cider-connect` from suggesting the port of a REPL buffer whose connection is closed.
 - [#4188](https://github.com/clojure-emacs/cider/pull/4188): Fix `cider-connect` losing the port suggestions of all the open REPL buffers while the REPL help (`*cider-repl-help*`) or another buffer named like a REPL was around.
