@@ -1372,10 +1372,17 @@ command `cider-debug-defun-at-point'."
                             (cider--nrepl-pr-request-plist))))
 
 (defun cider--insert-closing-delimiters (code)
-  "Closes all open parenthesized or bracketed expressions of CODE."
+  "Closes all open parenthesized or bracketed expressions of CODE.
+A string CODE ends in gets closed first, and the delimiters go on a line of
+their own when CODE ends in a comment."
   (with-temp-buffer
+    (set-syntax-table clojure-mode-syntax-table)
+    (setq-local parse-sexp-ignore-comments t)
     (insert code)
     (goto-char (point-max))
+    (let ((state (syntax-ppss)))
+      (cond ((nth 3 state) (insert "\""))
+            ((nth 4 state) (insert "\n"))))
     (let ((matching-delimiter nil))
       (while (ignore-errors
                (save-excursion

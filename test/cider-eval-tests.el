@@ -478,7 +478,23 @@
 
   (it "closes deeply nested mixed delimiters"
     (expect (cider--insert-closing-delimiters "(let [a 1] (prn 1 [2 {3 4")
-            :to-equal "(let [a 1] (prn 1 [2 {3 4}]))")))
+            :to-equal "(let [a 1] (prn 1 [2 {3 4}]))"))
+
+  (it "puts the delimiters on a new line after a trailing comment"
+    (expect (cider--insert-closing-delimiters "(-> b\n keyword ;;=> :str")
+            :to-equal "(-> b\n keyword ;;=> :str\n)"))
+
+  (it "ignores the delimiters in comments, strings and character literals"
+    (expect (cider--insert-closing-delimiters "(str ; tricky (\n 1")
+            :to-equal "(str ; tricky (\n 1)")
+    (expect (cider--insert-closing-delimiters "(str \"a (b\" 1")
+            :to-equal "(str \"a (b\" 1)")
+    (expect (cider--insert-closing-delimiters "(str \\( 1")
+            :to-equal "(str \\( 1)"))
+
+  (it "closes the string the code ends in"
+    (expect (cider--insert-closing-delimiters "(str \"a (b")
+            :to-equal "(str \"a (b\")")))
 
 (describe "cider-clojure-compilation-error-phases"
   (it "returns the default value when set to t"
