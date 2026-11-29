@@ -337,7 +337,7 @@ stepping session in a dedicated popup buffer.")
 (defun cider-macroexpand-menu--read-display-ns (prompt initial-input history)
   "Read a namespace-display style for the macroexpand transient.
 PROMPT, INITIAL-INPUT and HISTORY are as for `completing-read'."
-  (completing-read (or prompt "Namespace display: ")
+  (completing-read prompt
                    '("tidy" "qualified" "none") nil t initial-input history))
 
 (defun cider-macroexpand-menu--apply-args (args command)
@@ -381,7 +381,7 @@ The display arguments control how the popup macroexpansion renders
 namespaces and metadata for this invocation."
   ["Display"
    ("-n" "Namespaces (tidy/qualified/none)" "--ns="
-    :reader cider-macroexpand-menu--read-display-ns)
+    :prompt "Namespace display: " :reader cider-macroexpand-menu--read-display-ns)
    ("-m" "Include metadata" "--meta")]
   [["Macroexpand (popup buffer)"
     ("1" "Macroexpand-1" cider-macroexpand-menu--expand-1)

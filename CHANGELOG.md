@@ -53,6 +53,7 @@
 
 ### Bugs fixed
 
+- [#4246](https://github.com/clojure-emacs/cider/pull/4246): Prompt with words instead of the bare switch (`--ns=`, `--aliases=`) for the menu arguments that read a value.
 - [#4188](https://github.com/clojure-emacs/cider/pull/4188): Stop `cider-connect` from suggesting the port of a REPL connected to another host as a port on the local one.
 - [#4188](https://github.com/clojure-emacs/cider/pull/4188): Stop `cider-connect` from suggesting the socket file of a REPL connected through a unix socket as a port.
 - [#4188](https://github.com/clojure-emacs/cider/pull/4188): Stop `cider-connect` from suggesting the port of a REPL buffer whose connection is closed.
