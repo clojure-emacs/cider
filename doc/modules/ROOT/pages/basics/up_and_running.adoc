@@ -36,7 +36,8 @@ to the jack-in commands for that invocation only, without touching your saved
 configuration:
 
 * kbd:[-a] (`--aliases=`) - the Clojure CLI aliases to launch with
-  (e.g. `:dev:test`)
+  (e.g. `:dev:test`), completed over the aliases in the project's `deps.edn`
+  and your own
 * kbd:[-l] (`--cljs-repl=`) - the ClojureScript REPL type to use
 * kbd:[-e] (`--edit-command`) - edit the final command in the minibuffer
   before it runs
