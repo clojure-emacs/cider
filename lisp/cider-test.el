@@ -181,7 +181,7 @@ to work against the correct REPL session.")
 (defun cider-test-menu--read-selectors (prompt initial-input history)
   "Read space-separated test selectors for the test transient.
 PROMPT, INITIAL-INPUT and HISTORY are as for `read-string'."
-  (read-string (or prompt "Selectors (space separated, e.g. :integration): ")
+  (read-string prompt
                initial-input history))
 
 (defun cider-test-menu--selectors (value)
@@ -227,8 +227,12 @@ commands filter by them for this invocation only."
 The selector arguments filter which tests the namespace, loaded and
 project run commands execute, without prompting."
   ["Selectors"
-   ("-i" "Include" "--include=" :reader cider-test-menu--read-selectors)
-   ("-x" "Exclude" "--exclude=" :reader cider-test-menu--read-selectors)]
+   ("-i" "Include" "--include="
+    :prompt "Selectors to include (space separated, e.g. :integration): "
+    :reader cider-test-menu--read-selectors)
+   ("-x" "Exclude" "--exclude="
+    :prompt "Selectors to exclude (space separated, e.g. :integration): "
+    :reader cider-test-menu--read-selectors)]
   [["Run"
     ("t" "Test at point" cider-test-run-test)
     ("n" "Namespace tests" cider-test-menu--run-ns)

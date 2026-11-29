@@ -91,6 +91,26 @@
         (expect (command-at (car pair) "v") :to-be (cdr pair)))
       (expect (command-at 'cider-insert-menu "j") :to-be 'cider-jump-to-comment))))
 
+;; Transient falls back to the bare switch ("--ns=") as the prompt of an
+;; argument that names none.
+(describe "the arguments of the menus that read a value"
+  (it "prompt with words instead of the switch"
+    (cl-flet ((prompt-at (prefix key)
+                ;; The shape of the spec differs between transient
+                ;; versions, so search it flattened.
+                (let ((suffix (transient-get-suffix prefix key)))
+                  (if (eieio-object-p suffix)
+                      (oref suffix prompt)
+                    (cadr (memq :prompt (flatten-tree suffix)))))))
+      (dolist (arg '((cider-doc-menu . "-n")
+                     (cider-eval-pprint-menu . "-p")
+                     (cider-macroexpand-menu . "-n")
+                     (cider-test-menu . "-i")
+                     (cider-test-menu . "-x")
+                     (cider-start-menu . "-a")
+                     (cider-start-menu . "-l")))
+        (expect (prompt-at (car arg) (cdr arg)) :to-match "\\`[A-Z].*: \\'")))))
+
 ;; The menus sit on keys that used to be prefix keys, so the key sequences
 ;; people typed before the menus existed have to keep doing what they did.
 (describe "the menus on the former prefix keys"

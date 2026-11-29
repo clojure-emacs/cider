@@ -173,7 +173,7 @@
 (defun cider-start-menu--read-aliases (prompt initial-input history)
   "Read Clojure CLI aliases for the jack-in transient.
 PROMPT, INITIAL-INPUT and HISTORY are as for `read-string'."
-  (read-string (or prompt "Aliases (e.g. :dev:test): ")
+  (read-string prompt
                (or initial-input
                    (and (stringp cider-clojure-cli-aliases)
                         cider-clojure-cli-aliases))
@@ -182,7 +182,7 @@ PROMPT, INITIAL-INPUT and HISTORY are as for `read-string'."
 (defun cider-start-menu--read-cljs-repl (prompt initial-input history)
   "Read a ClojureScript REPL type for the jack-in transient.
 PROMPT, INITIAL-INPUT and HISTORY are as for `completing-read'."
-  (completing-read (or prompt "ClojureScript REPL type: ")
+  (completing-read prompt
                    (mapcar (lambda (type) (symbol-name (car type)))
                            cider-cljs-repl-types)
                    nil t initial-input history))
@@ -238,8 +238,10 @@ The arguments at the top apply to the jack-in commands: set aliases, pick
 a ClojureScript REPL type, or opt to edit the final command before it
 runs.  They only affect this invocation, not your saved configuration."
   ["Arguments"
-   ("-a" "Aliases" "--aliases=" :reader cider-start-menu--read-aliases)
-   ("-l" "ClojureScript REPL type" "--cljs-repl=" :reader cider-start-menu--read-cljs-repl)
+   ("-a" "Aliases" "--aliases="
+    :prompt "Aliases (e.g. :dev:test): " :reader cider-start-menu--read-aliases)
+   ("-l" "ClojureScript REPL type" "--cljs-repl="
+    :prompt "ClojureScript REPL type: " :reader cider-start-menu--read-cljs-repl)
    ("-e" "Edit command before running" "--edit-command")]
   [["Jack-in (start server + connect)"
     ("jj" "Clojure" cider-start-menu--jack-in-clj)

@@ -1629,7 +1629,7 @@ passing arguments."
   "Read a print function for the pretty-print transient.
 PROMPT, INITIAL-INPUT and HISTORY are as for `completing-read'.  A value
 outside the known printers is treated as a namespace-qualified var name."
-  (completing-read (or prompt "Print function: ")
+  (completing-read prompt
                    '("pr" "pprint" "orchard" "fipp" "puget" "zprint")
                    nil nil initial-input history))
 
@@ -1687,7 +1687,8 @@ COMMAND is called interactively, so it sees the prefix argument."
 The print-function argument picks the printer (pr, pprint, fipp, puget,
 zprint, or a custom var) for this invocation only."
   ["Argument"
-   ("-p" "Print function" "--print-fn=" :reader cider-eval-pprint-menu--read-print-fn)]
+   ("-p" "Print function" "--print-fn="
+    :prompt "Print function: " :reader cider-eval-pprint-menu--read-print-fn)]
   [["Pretty-print"
     ("e" "Last sexp" cider-eval-pprint-menu--last-sexp)
     ("v" "Sexp at point" cider-eval-pprint-menu--sexp-at-point)

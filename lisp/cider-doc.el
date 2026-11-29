@@ -138,7 +138,7 @@ A link to the full ClojureDocs entry is shown when more examples exist."
 (defun cider-doc--read-apropos-ns (prompt initial-input history)
   "Read a namespace to limit an apropos search to.
 PROMPT, INITIAL-INPUT and HISTORY are passed to `completing-read'."
-  (let ((ns (completing-read (or prompt "Namespace (default is all): ")
+  (let ((ns (completing-read prompt
                              (cider-sync-request:ns-list)
                              nil nil initial-input history)))
     (unless (string-empty-p ns) ns)))
@@ -199,7 +199,8 @@ Without a QUERY prompt for it and for what ARGS would say."
     ("-d" "Search doc strings" "--docs")
     ("-p" "Include private symbols" "--private")
     ("-c" "Case-sensitive" "--case-sensitive")
-    ("-n" "Limit to namespace" "--ns=" :reader cider-doc--read-apropos-ns)]]
+    ("-n" "Limit to namespace" "--ns="
+     :prompt "Limit to namespace: " :reader cider-doc--read-apropos-ns)]]
   ;; Control-variant duplicates, hidden from the menu, so that existing muscle
   ;; memory (e.g. the doubled `C-c C-d C-d') keeps working unchanged.
   [:hide (lambda () t)
