@@ -44,11 +44,14 @@
 (defvar cider-endpoint-tests--dir "/cider-endpoint-tests/"
   "The project directory of the REPL buffers the specs make up.")
 
-(defun cider-endpoint-tests--repl-buffer (name endpoint)
-  "Return a buffer called NAME that looks like a REPL connected to ENDPOINT."
+(defun cider-endpoint-tests--repl-buffer (name endpoint &optional disconnected)
+  "Return a buffer called NAME that looks like a REPL connected to ENDPOINT.
+With DISCONNECTED non-nil its connection is gone."
   (with-current-buffer (generate-new-buffer name)
     (setq nrepl-project-dir cider-endpoint-tests--dir
           nrepl-endpoint endpoint)
+    (unless disconnected
+      (make-pipe-process :name "cider-endpoint-tests" :buffer (current-buffer) :noquery t))
     (current-buffer)))
 
 (defun cider-endpoint-tests--local-ports ()
@@ -78,6 +81,13 @@ Leaves out whatever REPL buffers other specs left behind."
     (push (cider-endpoint-tests--repl-buffer "*cider-repl fake*" '(:host "localhost" :port "2345"))
           buffers)
     (push (cider-endpoint-tests--repl-buffer "*cider-repl-help*" nil) buffers)
+    (expect (cider-endpoint-tests--local-ports) :to-equal '("2345")))
+
+  (it "skips a REPL whose connection is gone"
+    (push (cider-endpoint-tests--repl-buffer "*cider-repl fake*" '(:host "localhost" :port "2345"))
+          buffers)
+    (push (cider-endpoint-tests--repl-buffer "*cider-repl gone*" '(:host "localhost" :port "3456") t)
+          buffers)
     (expect (cider-endpoint-tests--local-ports) :to-equal '("2345"))))
 
 (describe "cider--running-nrepl-paths cache"
