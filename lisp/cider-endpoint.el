@@ -351,6 +351,7 @@ Do it by looping over the open REPL buffers."
     (dolist (buffer (buffer-list))
       (with-current-buffer buffer
         (let ((dir nrepl-project-dir)
+              (host (plist-get nrepl-endpoint :host))
               (port (plist-get nrepl-endpoint :port)))
           ;; Other buffers share the name prefix (the REPL help, the history),
           ;; and those have no endpoint.
@@ -360,7 +361,11 @@ Do it by looping over the open REPL buffers."
                      ;; A REPL keeps its endpoint after its connection is gone.
                      (process-live-p (get-buffer-process buffer))
                      ;; The "port" of a unix socket is its file name.
-                     (not (plist-get nrepl-endpoint :socket-file)))
+                     (not (plist-get nrepl-endpoint :socket-file))
+                     ;; The other sources only see the servers on this
+                     ;; machine, and the suggestions carry no host.
+                     host
+                     (nrepl-local-host-p host))
             (push (list dir (nrepl--normalize-port port)) pairs)))))
     (nreverse pairs)))
 
