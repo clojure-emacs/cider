@@ -841,6 +841,17 @@
         (expect (apply #'buffer-substring-no-properties bounds)
                 :to-equal "(+ 1 2)")))))
 
+(describe "cider-read-and-eval-defun-at-point"
+  (it "starts the minibuffer with a call of the defun at point"
+    (spy-on 'cider-read-from-minibuffer :and-return-value "(foo 1)")
+    (spy-on 'cider-current-ns :and-return-value "user")
+    (spy-on 'cider-interactive-eval)
+    (spy-on 'cider--nrepl-pr-request-plist)
+    (with-clojure-buffer "(defn foo [x]\n  |x)"
+      (cider-read-and-eval-defun-at-point))
+    (expect 'cider-read-from-minibuffer :to-have-been-called-with
+            "Clojure Eval: " nil nil '("(foo)" . 5))))
+
 (describe "cider--flash-region"
   (it "does nothing when the option is off"
     (let ((cider-flash-evaluated-region nil)

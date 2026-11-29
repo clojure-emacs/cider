@@ -58,6 +58,14 @@
             '(dict "value" "false"))
     (expect (cider--test-var-p "myapp.core" "my-fn") :not :to-be-truthy)))
 
+(describe "cider-test--prompt-for-selectors"
+  (it "keeps the selectors in a history of their own and drops their colons"
+    (spy-on 'cider-read-from-minibuffer :and-return-value ":smoke slow")
+    (expect (cider-test--prompt-for-selectors "Selectors: ")
+            :to-equal '("smoke" "slow"))
+    (expect 'cider-read-from-minibuffer :to-have-been-called-with
+            "Selectors: " nil nil nil 'cider-test-selector-history)))
+
 (describe "cider-test--string-contains-newline"
   (it "Returns `t' only for escaped newlines"
     (expect (cider-test--string-contains-newline "n")

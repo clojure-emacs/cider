@@ -155,6 +155,9 @@ INVERT inverts the semantics of the function `cider--should-prompt-for-symbol'."
 (defvar cider-minibuffer-history '()
   "History list of expressions read from the minibuffer.")
 
+(defvar cider-symbol-history '()
+  "History list of symbols read from the minibuffer.")
+
 (defvar cider-minibuffer-map
   (let ((map (make-sparse-keymap)))
     (set-keymap-parent map minibuffer-local-map)
@@ -163,34 +166,72 @@ INVERT inverts the semantics of the function `cider--should-prompt-for-symbol'."
     map)
   "Minibuffer keymap used for reading Clojure expressions.")
 
+(defconst cider--prompt-default-max-width 40
+  "How much of a default value a prompt shows.")
+
+(declare-function truncate-string-ellipsis "mule-util")
+
+(defun cider--format-prompt (prompt &optional default)
+  "Return PROMPT with DEFAULT shown the way `format-prompt' shows it.
+PROMPT may end in a colon and a space, which are dropped first.  Only the
+start of a DEFAULT that is long or spans several lines is shown."
+  (format-prompt
+   (replace-regexp-in-string ":?[ \t]*\\'" "" prompt)
+   (when (and default (not (string-empty-p default)))
+     (let* ((line (car (split-string default "\n")))
+            (shown (truncate-string-to-width
+                    line cider--prompt-default-max-width nil nil t)))
+       (if (and (equal shown line) (not (equal line default)))
+           (concat line (truncate-string-ellipsis))
+         shown)))))
+
 (declare-function cider-complete-at-point "cider-completion")
 (declare-function cider-eldoc "cider-eldoc")
-(defun cider-read-from-minibuffer (prompt &optional value skip-colon)
-  "Read a string from the minibuffer, prompting with PROMPT.
-If VALUE is non-nil, it is inserted into the minibuffer as initial-input.
-PROMPT need not end with \": \".  If it doesn't, VALUE is displayed on the
-prompt as a default value (used if the user doesn't type anything) and is
-not used as initial input (input is left empty).
-If SKIP-COLON is non-nil, no \": \" is forced at the end of the prompt."
-  (minibuffer-with-setup-hook
-      (lambda ()
-        (set-syntax-table clojure-mode-syntax-table)
+(declare-function cider-current-ns "cider-client")
+(defvar cider-buffer-ns)
+
+(defun cider--minibuffer-setup-function (&optional capf)
+  "Return a function that prepares the minibuffer for reading Clojure.
+The minibuffer takes the namespace of the buffer this is called from, so
+that completion and eldoc resolve what is typed as they would there.  If
+CAPF is non-nil, the minibuffer also completes the symbol at point."
+  (let ((ns (cider-current-ns 'no-default)))
+    (lambda ()
+      (set-syntax-table clojure-mode-syntax-table)
+      (when ns
+        (setq-local cider-buffer-ns ns))
+      (when capf
         (add-hook 'completion-at-point-functions
-                  #'cider-complete-at-point nil t)
-        (setq-local eldoc-documentation-function #'cider-eldoc)
-        (run-hooks 'eval-expression-minibuffer-setup-hook))
-    (let* ((has-colon (string-match ": \\'" prompt))
-           (input (read-from-minibuffer (cond
-                                         (has-colon prompt)
-                                         (skip-colon prompt)
-                                         (value (format "%s (default %s): " prompt value))
-                                         (t (format "%s: " prompt)))
-                                        (when has-colon value) ; initial-input
-                                        cider-minibuffer-map nil
-                                        'cider-minibuffer-history
-                                        (unless has-colon value)))) ; default-value
-      (if (and (equal input "") value (not has-colon))
-          value
+                  #'cider-complete-at-point nil t))
+      (setq-local eldoc-documentation-function #'cider-eldoc)
+      (run-hooks 'eval-expression-minibuffer-setup-hook))))
+
+(defun cider-read-from-minibuffer (prompt &optional default skip-colon initial history)
+  "Read a string of Clojure from the minibuffer, prompting with PROMPT.
+DEFAULT, if non-nil, is shown in the prompt and returned when nothing is
+typed.  PROMPT may end in \": \" or leave that out.  If SKIP-COLON is
+non-nil, PROMPT is used as it is.
+
+INITIAL is the text the minibuffer starts with, for the few commands that
+hand over a form to complete; it is a string or a cons (STRING . POSITION),
+as in `read-from-minibuffer'.  HISTORY is the history list to use, which
+is `cider-minibuffer-history' if nil.
+
+A DEFAULT that is a cons is taken as INITIAL, which is how the callers
+written for older versions asked for a form to edit."
+  (when (consp default)
+    (setq initial default
+          default nil))
+  (minibuffer-with-setup-hook (cider--minibuffer-setup-function 'capf)
+    (let ((input (read-from-minibuffer (if skip-colon
+                                           prompt
+                                         (cider--format-prompt prompt default))
+                                       initial
+                                       cider-minibuffer-map nil
+                                       (or history 'cider-minibuffer-history)
+                                       default)))
+      (if (and default (string-empty-p input))
+          default
         input))))
 
 (declare-function cider--symbol-completion-table "cider-completion")
@@ -201,17 +242,11 @@ Candidates come from the runtime through a dynamic collection, so this works
 with `completing-read'-based UIs (Vertico, Ivy, Helm, ...) without fetching
 every symbol up front, and it honors the user's completion styles and
 annotations."
-  (minibuffer-with-setup-hook
-      (lambda ()
-        (set-syntax-table clojure-mode-syntax-table)
-        (setq-local eldoc-documentation-function #'cider-eldoc)
-        (run-hooks 'eval-expression-minibuffer-setup-hook))
+  (minibuffer-with-setup-hook (cider--minibuffer-setup-function)
     (let ((input (completing-read
-                  (if default
-                      (format "%s (default %s): " prompt default)
-                    (format "%s: " prompt))
+                  (cider--format-prompt prompt default)
                   (cider--symbol-completion-table)
-                  nil nil nil 'cider-minibuffer-history default)))
+                  nil nil nil 'cider-symbol-history default)))
       (if (string-empty-p input) (or default input) input))))
 
 (defun cider--read-symbol (prompt &optional default)
@@ -220,7 +255,7 @@ Dispatches on `cider-use-completing-read-for-symbol' between the
 `completing-read' collection and the traditional minibuffer read."
   (if cider-use-completing-read-for-symbol
       (cider-completing-read-symbol prompt default)
-    (cider-read-from-minibuffer prompt default)))
+    (cider-read-from-minibuffer prompt default nil nil 'cider-symbol-history)))
 
 (defun cider-read-symbol-name (prompt callback)
   "Read a symbol name using PROMPT with a default of the one at point.

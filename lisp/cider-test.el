@@ -952,13 +952,17 @@ This uses the Leiningen convention of appending '-test' to the namespace name."
 (declare-function cider-emit-interactive-eval-output "cider-eval")
 (declare-function cider-emit-interactive-eval-err-output "cider-eval")
 
+(defvar cider-test-selector-history '()
+  "History list of the test selectors read from the minibuffer.")
+
 (defun cider-test--prompt-for-selectors (message)
   "Prompt for test selectors with MESSAGE.
 The selectors can be either keywords or strings."
   (mapcar
    (lambda (string) (replace-regexp-in-string "^:+" "" string))
    (split-string
-    (cider-read-from-minibuffer message))))
+    (cider-read-from-minibuffer message nil nil nil
+                                'cider-test-selector-history))))
 
 (defun cider-test-execute (ns &optional tests silent prompt-for-filters)
   "Run tests for NS, which may be a keyword, optionally specifying TESTS.
