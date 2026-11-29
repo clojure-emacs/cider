@@ -41,6 +41,7 @@
 
 (require 'cl-lib)
 (require 'seq)
+(require 'parseedn)
 (require 'subr-x)
 
 (require 'nrepl-client)
@@ -584,6 +585,44 @@ rules to quote it."
 The `:nil-no-warn' value means \"no aliases, and don't hint about it\"."
   (unless (eq cider-clojure-cli-aliases :nil-no-warn)
     cider-clojure-cli-aliases))
+
+(defun cider--deps-edn-aliases (file)
+  "Return the names of the aliases the deps.edn FILE defines.
+The names come without their colon, in the order of the file.  Return nil
+if FILE is missing or can't be read as EDN."
+  (when (file-readable-p file)
+    (ignore-errors
+      (let* ((deps (with-temp-buffer
+                     (insert-file-contents file)
+                     (parseedn-read-str (buffer-string))))
+             (aliases (and (hash-table-p deps) (gethash :aliases deps)))
+             (names '()))
+        (when (hash-table-p aliases)
+          (maphash (lambda (alias _)
+                     (push (string-remove-prefix ":" (format "%s" alias)) names))
+                   aliases))
+        (nreverse names)))))
+
+(defun cider--clojure-cli-config-dir ()
+  "Return the directory the Clojure CLI reads the user's deps.edn from."
+  (let ((clj-config (getenv "CLJ_CONFIG"))
+        (xdg-config (getenv "XDG_CONFIG_HOME")))
+    ;; as for the CLI, a variable set to nothing counts as not set
+    (cond ((not (string-empty-p (or clj-config ""))) clj-config)
+          ((not (string-empty-p (or xdg-config "")))
+           (expand-file-name "clojure" xdg-config))
+          (t (expand-file-name "~/.clojure")))))
+
+(defun cider--clojure-cli-alias-names (&optional project-dir)
+  "Return the names of the aliases a Clojure CLI project can be started with.
+These are the aliases of the deps.edn in PROJECT-DIR, the current project
+if nil, followed by those of the user's deps.edn."
+  (let ((project-dir (or project-dir (cider-project-dir (cider-current-dir)))))
+    (delete-dups
+     (append (when project-dir
+               (cider--deps-edn-aliases (expand-file-name "deps.edn" project-dir)))
+             (cider--deps-edn-aliases
+              (expand-file-name "deps.edn" (cider--clojure-cli-config-dir)))))))
 
 (defun cider--combined-aliases ()
   "Create the combined aliases as a string separated by ':'.

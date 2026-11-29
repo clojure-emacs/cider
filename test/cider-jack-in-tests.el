@@ -25,6 +25,7 @@
 
 (require 'buttercup)
 (require 'cider-jack-in)
+(require 'cider) ; for the jack-in menu
 
 ;; Please, for each `describe', ensure there's an `it' block, so that its execution is visible in CI.
 
@@ -571,6 +572,71 @@
                                 (shell-quote-argument "[cider/cider-nrepl \"2.3.4\"]")
                                 " -- update-in :jvm-opts conj '\"-Djdk.attach.allowAttachSelf\"'"
                                 " -- repl :headless")))))
+
+(describe "the aliases of a Clojure CLI project"
+  :var (dir config)
+  (before-each
+    (setq dir (file-name-as-directory (make-temp-file "cider-aliases" t))
+          config (file-name-as-directory (make-temp-file "cider-clj-config" t)))
+    (with-temp-file (expand-file-name "deps.edn" dir)
+      (insert "{:paths [\"src\"]\n :aliases {:dev {:extra-paths [\"dev\"]}\n"
+              "           :test {:extra-deps {}}\n"
+              "           :cider/nrepl {:main-opts [\"-m\" \"nrepl.cmdline\"]}}}"))
+    (with-temp-file (expand-file-name "deps.edn" config)
+      (insert "{:aliases {:outdated {} :dev {}}}"))
+    (spy-on 'cider--clojure-cli-config-dir :and-return-value config))
+  (after-each
+    (delete-directory dir t)
+    (delete-directory config t))
+
+  (it "are read from its deps.edn, without their colons"
+    (expect (cider--deps-edn-aliases (expand-file-name "deps.edn" dir))
+            :to-equal '("dev" "test" "cider/nrepl")))
+
+  (it "are none for a file that is missing or is not EDN"
+    (expect (cider--deps-edn-aliases (expand-file-name "nope.edn" dir)) :to-be nil)
+    (with-temp-file (expand-file-name "broken.edn" dir)
+      (insert "{:aliases {:dev"))
+    (expect (cider--deps-edn-aliases (expand-file-name "broken.edn" dir)) :to-be nil))
+
+  (it "are followed by those of the user's deps.edn"
+    (expect (cider--clojure-cli-alias-names dir)
+            :to-equal '("dev" "test" "cider/nrepl" "outdated")))
+
+  (it "complete in the jack-in menu, which hands them on joined"
+    (spy-on 'cider--clojure-cli-alias-names :and-return-value '("dev" "test"))
+    (spy-on 'completing-read-multiple :and-return-value '("" "dev" "test"))
+    (let ((cider-clojure-cli-aliases ":dev")
+          (minibuffer-default-prompt-format " [%s]"))
+      (expect (cider-start-menu--read-aliases "Aliases (e.g. :dev:test): " nil 'some-history)
+              :to-equal ":dev:test")
+      (expect 'completing-read-multiple :to-have-been-called-with
+              "Aliases (e.g. :dev:test) [:dev]: " '("dev" "test")
+              nil nil nil 'some-history ":dev")))
+
+  (it "are nil in the jack-in menu when none is entered"
+    (spy-on 'cider--clojure-cli-alias-names :and-return-value '("dev"))
+    (spy-on 'completing-read-multiple :and-return-value nil)
+    (let ((cider-clojure-cli-aliases nil))
+      (expect (cider-start-menu--read-aliases "Aliases: " nil nil) :to-be nil))))
+
+(describe "the Clojure CLI config directory"
+  (it "follows CLJ_CONFIG, then XDG_CONFIG_HOME, then the home directory"
+    (let ((process-environment (append '("CLJ_CONFIG=/tmp/clj" "XDG_CONFIG_HOME=/tmp/xdg")
+                                       process-environment)))
+      (expect (cider--clojure-cli-config-dir) :to-equal "/tmp/clj"))
+    (let ((process-environment (append '("CLJ_CONFIG" "XDG_CONFIG_HOME=/tmp/xdg")
+                                       process-environment)))
+      (expect (cider--clojure-cli-config-dir)
+              :to-equal (expand-file-name "clojure" "/tmp/xdg")))
+    (let ((process-environment (append '("CLJ_CONFIG=" "XDG_CONFIG_HOME=")
+                                       process-environment)))
+      (expect (cider--clojure-cli-config-dir)
+              :to-equal (expand-file-name "~/.clojure")))
+    (let ((process-environment (append '("CLJ_CONFIG" "XDG_CONFIG_HOME")
+                                       process-environment)))
+      (expect (cider--clojure-cli-config-dir)
+              :to-equal (expand-file-name "~/.clojure")))))
 
 (describe "cider--powershell-encode-command"
   (it "base64 encodes command and parameters"

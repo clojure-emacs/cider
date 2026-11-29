@@ -170,14 +170,24 @@
     map)
   "CIDER jack-in and connect keymap.")
 
+(defvar crm-separator)
+
 (defun cider-start-menu--read-aliases (prompt initial-input history)
   "Read Clojure CLI aliases for the jack-in transient.
-PROMPT, INITIAL-INPUT and HISTORY are as for `read-string'."
-  (read-string prompt
-               (or initial-input
-                   (and (stringp cider-clojure-cli-aliases)
-                        cider-clojure-cli-aliases))
-               history))
+PROMPT, INITIAL-INPUT and HISTORY are as for `completing-read-multiple'.
+Each alias completes over the ones the project's deps.edn and the user's
+define, and `cider-clojure-cli-aliases' is the default.  Return the
+aliases in the `:dev:test' form, or nil if there are none."
+  (let* ((crm-separator ":")
+         (default (and (stringp cider-clojure-cli-aliases)
+                       (not (string-empty-p cider-clojure-cli-aliases))
+                       cider-clojure-cli-aliases))
+         (aliases (delete "" (completing-read-multiple
+                              (cider--format-prompt prompt default)
+                              (cider--clojure-cli-alias-names)
+                              nil nil initial-input history default))))
+    (when aliases
+      (concat ":" (string-join aliases ":")))))
 
 (defun cider-start-menu--read-cljs-repl (prompt initial-input history)
   "Read a ClojureScript REPL type for the jack-in transient.
