@@ -46,6 +46,7 @@
 
 ### Bugs fixed
 
+- [#4188](https://github.com/clojure-emacs/cider/pull/4188): Stop `cider-connect` from suggesting the socket file of a REPL connected through a unix socket as a port.
 - [#4188](https://github.com/clojure-emacs/cider/pull/4188): Stop `cider-connect` from suggesting the port of a REPL buffer whose connection is closed.
 - [#4188](https://github.com/clojure-emacs/cider/pull/4188): Fix `cider-connect` losing the port suggestions of all the open REPL buffers while the REPL help (`*cider-repl-help*`) or another buffer named like a REPL was around.
 - [#4239](https://github.com/clojure-emacs/cider/pull/4239): Fix the Customize types of the options that take a string but default to `nil`, of `cider-repl-init-code`, `cider-repl-history-file`, `cider-default-cljs-repl` and `cider-completion-annotations-alist`, and the missing or malformed version information of some forty options.
