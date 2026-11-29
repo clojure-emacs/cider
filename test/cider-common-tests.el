@@ -33,6 +33,7 @@
 (require 'wid-edit)
 (require 'cider-common)
 (require 'cider-session)
+(require 'cider-test-utils "test/utils/cider-test-utils")
 
 ;; Please, for each `describe', ensure there's an `it' block, so that its execution is visible in CI.
 
@@ -293,7 +294,8 @@
   (it "uses the plain minibuffer read by default"
     (let ((cider-use-completing-read-for-symbol nil))
       (expect (cider--read-symbol "Sym" "map") :to-equal "via-minibuffer")
-      (expect 'cider-read-from-minibuffer :to-have-been-called-with "Sym" "map" nil nil 'cider-symbol-history)
+      (expect 'cider-read-from-minibuffer :to-have-been-called-with
+              "Sym" "map" nil nil 'cider-symbol-history #'cider--symbol-suggestions)
       (expect 'cider-completing-read-symbol :not :to-have-been-called))))
 
 (describe "cider--format-prompt"
@@ -399,6 +401,51 @@
       (expect 'completing-read :to-have-been-called-with
               "Undefine symbol [map]: " 'the-table nil nil nil
               'cider-symbol-history "map"))))
+
+(describe "cider--minibuffer-suggestions"
+  (it "offers the defaults, then the suggestions, without nils or repeats"
+    (spy-on 'minibuffer-selected-window :and-return-value (selected-window))
+    (spy-on 'minibuffer-default-add-completions :and-return-value nil)
+    (let ((minibuffer-default "map"))
+      (expect (funcall (cider--minibuffer-suggestions
+                        (lambda () (list "map" nil "run" "some.ns/run"))))
+              :to-equal '("map" "run" "some.ns/run"))))
+
+  (it "ends with the completion candidates of the prompt"
+    (spy-on 'minibuffer-selected-window :and-return-value (selected-window))
+    (spy-on 'minibuffer-default-add-completions :and-return-value '("a.ns" "b.ns"))
+    (let ((minibuffer-default nil))
+      (expect (funcall (cider--minibuffer-suggestions (lambda () (list "b.ns"))))
+              :to-equal '("b.ns" "a.ns"))))
+
+  (it "computes nothing until it is called"
+    (let ((called nil))
+      (cider--minibuffer-suggestions (lambda () (setq called t) nil))
+      (expect called :to-be nil))))
+
+(describe "cider--symbol-suggestions"
+  (it "offers the symbol at point, the definition around it and its qualified name"
+    (spy-on 'cider-current-ns :and-return-value "some.ns")
+    (with-clojure-buffer "(ns some.ns)\n\n(defn run []\n  (ma|p inc [1 2]))"
+      (expect (cider--symbol-suggestions)
+              :to-equal '("map" "run" "some.ns/run"))))
+
+  (it "offers what it can outside of a definition"
+    (spy-on 'cider-current-ns :and-return-value nil)
+    (with-clojure-buffer "ma|p"
+      (expect (car (cider--symbol-suggestions)) :to-equal "map"))))
+
+(describe "cider--expression-suggestions"
+  (it "offers the form at point and the last result"
+    (with-clojure-buffer "(defn run []\n  (ma|p inc [1 2]))"
+      (expect (cider--expression-suggestions) :to-equal '("map" nil "*1"))))
+
+  (it "offers the text of an active region"
+    (with-clojure-buffer "(inc 1) |(dec 2)"
+      (set-mark (point-min))
+      (let ((transient-mark-mode t)
+            (mark-active t))
+        (expect (nth 1 (cider--expression-suggestions)) :to-equal "(inc 1) ")))))
 
 (describe "cider--path-translations-p"
   (it "accepts an alist of strings, which is what a project may set"

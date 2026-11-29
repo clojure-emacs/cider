@@ -190,23 +190,63 @@ start of a DEFAULT that is long or spans several lines is shown."
 (declare-function cider-current-ns "cider-client")
 (defvar cider-buffer-ns)
 
-(defun cider--minibuffer-setup-function (&optional capf)
+(defun cider--minibuffer-suggestions (suggestions)
+  "Return a `minibuffer-default-add-function' that offers SUGGESTIONS.
+SUGGESTIONS is a function returning a list of strings, nils among them
+being skipped.  It is called in the window the minibuffer was entered from,
+the first time \\[next-history-element] runs out of defaults, so a prompt
+answered without it never pays for them.  The defaults come first and the
+completion candidates, if the prompt has any, last."
+  (lambda ()
+    (let ((suggested (when-let* ((window (minibuffer-selected-window)))
+                       (with-selected-window window
+                         (funcall suggestions)))))
+      (delete-dups (append (ensure-list minibuffer-default)
+                           (delq nil suggested)
+                           (minibuffer-default-add-completions))))))
+
+(defun cider--symbol-suggestions ()
+  "Return the symbols a symbol prompt called from here is likely after.
+These are the symbol at point, the name of the definition around point and
+that name qualified with the namespace of the buffer."
+  (let ((defun-name (ignore-errors (add-log-current-defun)))
+        (ns (cider-current-ns 'no-default)))
+    (list (cider--kw-to-symbol (cider-symbol-at-point 'look-back))
+          defun-name
+          (when (and defun-name ns)
+            (concat ns "/" defun-name)))))
+
+(defun cider--expression-suggestions ()
+  "Return the expressions an expression prompt called from here is likely after.
+These are the form at point, the text of the active region and the result
+of the last evaluation."
+  (list (cider-sexp-at-point)
+        (when (use-region-p)
+          (buffer-substring-no-properties (region-beginning) (region-end)))
+        "*1"))
+
+(defun cider--minibuffer-setup-function (&optional capf suggestions)
   "Return a function that prepares the minibuffer for reading Clojure.
 The minibuffer takes the namespace of the buffer this is called from, so
 that completion and eldoc resolve what is typed as they would there.  If
-CAPF is non-nil, the minibuffer also completes the symbol at point."
+CAPF is non-nil, the minibuffer also completes the symbol at point.
+SUGGESTIONS, a function, is what `cider--minibuffer-suggestions' takes."
   (let ((ns (cider-current-ns 'no-default)))
     (lambda ()
       (set-syntax-table clojure-mode-syntax-table)
       (when ns
         (setq-local cider-buffer-ns ns))
+      (when suggestions
+        (setq-local minibuffer-default-add-function
+                    (cider--minibuffer-suggestions suggestions)))
       (when capf
         (add-hook 'completion-at-point-functions
                   #'cider-complete-at-point nil t))
       (setq-local eldoc-documentation-function #'cider-eldoc)
       (run-hooks 'eval-expression-minibuffer-setup-hook))))
 
-(defun cider-read-from-minibuffer (prompt &optional default skip-colon initial history)
+(defun cider-read-from-minibuffer (prompt &optional default skip-colon initial history
+                                          suggestions)
   "Read a string of Clojure from the minibuffer, prompting with PROMPT.
 DEFAULT, if non-nil, is shown in the prompt and returned when nothing is
 typed.  PROMPT may end in \": \" or leave that out.  If SKIP-COLON is
@@ -215,14 +255,16 @@ non-nil, PROMPT is used as it is.
 INITIAL is the text the minibuffer starts with, for the few commands that
 hand over a form to complete; it is a string or a cons (STRING . POSITION),
 as in `read-from-minibuffer'.  HISTORY is the history list to use, which
-is `cider-minibuffer-history' if nil.
+is `cider-minibuffer-history' if nil.  SUGGESTIONS is a function returning
+what to offer after DEFAULT, `cider--expression-suggestions' if nil.
 
 A DEFAULT that is a cons is taken as INITIAL, which is how the callers
 written for older versions asked for a form to edit."
   (when (consp default)
     (setq initial default
           default nil))
-  (minibuffer-with-setup-hook (cider--minibuffer-setup-function 'capf)
+  (minibuffer-with-setup-hook (cider--minibuffer-setup-function
+                               'capf (or suggestions #'cider--expression-suggestions))
     (let ((input (read-from-minibuffer (if skip-colon
                                            prompt
                                          (cider--format-prompt prompt default))
@@ -242,7 +284,8 @@ Candidates come from the runtime through a dynamic collection, so this works
 with `completing-read'-based UIs (Vertico, Ivy, Helm, ...) without fetching
 every symbol up front, and it honors the user's completion styles and
 annotations."
-  (minibuffer-with-setup-hook (cider--minibuffer-setup-function)
+  (minibuffer-with-setup-hook (cider--minibuffer-setup-function
+                               nil #'cider--symbol-suggestions)
     (let ((input (completing-read
                   (cider--format-prompt prompt default)
                   (cider--symbol-completion-table)
@@ -255,7 +298,8 @@ Dispatches on `cider-use-completing-read-for-symbol' between the
 `completing-read' collection and the traditional minibuffer read."
   (if cider-use-completing-read-for-symbol
       (cider-completing-read-symbol prompt default)
-    (cider-read-from-minibuffer prompt default nil nil 'cider-symbol-history)))
+    (cider-read-from-minibuffer prompt default nil nil 'cider-symbol-history
+                                #'cider--symbol-suggestions)))
 
 (defun cider-read-symbol-name (prompt callback)
   "Read a symbol name using PROMPT with a default of the one at point.
