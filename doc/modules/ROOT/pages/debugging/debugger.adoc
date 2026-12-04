@@ -165,7 +165,8 @@ will skip all breakpoints up until that spot.
 
 * *eval*: Prompts for a clojure expression, which can reference local
 variables that are in scope where the debugger is stopped. Displays the result
-in an overlay.
+in an overlay. The prompt completes those local variables along with everything
+else, in the namespace of the code being debugged.
 * *inspect*: Inspects the currently evaluated value in a `cider-inspector` buffer.
 * *inspect-prompt*: Like eval, but displays the value in a `cider-inspector` buffer.
 * *locals*: Opens a `cider-inspector` buffer displaying all local variables

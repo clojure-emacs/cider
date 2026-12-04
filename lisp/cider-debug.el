@@ -814,6 +814,60 @@ is a coordinate measure in sexps."
                   (cider--debug-move-point coor)
                   (point-marker)))))))))
 
+(defvar-local cider--debug-prompt-locals nil
+  "The names of the locals an expression prompt of the debugger completes.")
+
+(declare-function cider-complete-at-point "cider-completion")
+(defun cider--debug-completion-table (locals table)
+  "Return a completion table offering LOCALS ahead of what TABLE does.
+TABLE is one of `cider-complete-at-point'.  The result doesn't report its
+`cider' category: the `cider' completion style, which is on for that
+category unless the user chose otherwise, asks the server for candidates
+without consulting the table, and would leave LOCALS out."
+  (let ((merged (completion-table-merge locals table)))
+    (lambda (string pred action)
+      (cond
+       ((eq action 'metadata) '(metadata (display-sort-function . identity)))
+       ;; a var that a local shadows would be listed next to it
+       ((eq action t)
+        (append (all-completions string locals pred)
+                (seq-remove (lambda (candidate) (member candidate locals))
+                            (all-completions string table pred))))
+       (t (funcall merged string pred action))))))
+
+(defun cider--debug-complete-at-point ()
+  "Complete the symbol at point, with the locals of the breakpoint as well.
+This is `cider-complete-at-point' with `cider--debug-prompt-locals' added
+to what it offers."
+  (let ((capf (cider-complete-at-point)))
+    (cond
+     ;; inside a string there's no local to name
+     ((nth 3 (syntax-ppss)) capf)
+     (capf `(,(nth 0 capf) ,(nth 1 capf)
+             ,(cider--debug-completion-table cider--debug-prompt-locals
+                                             (nth 2 capf))
+             ,@(nthcdr 3 capf)))
+     (t (when-let* ((bounds (bounds-of-thing-at-point 'symbol)))
+          (list (car bounds) (cdr bounds) cider--debug-prompt-locals))))))
+
+(defun cider--debug-read-expression (prompt response)
+  "Read an expression with PROMPT for the breakpoint RESPONSE is about.
+The expression is evaluated there, so the minibuffer completes the locals
+of the breakpoint and takes the namespace of its code."
+  (nrepl-dbind-response response (locals original-ns)
+    (minibuffer-with-setup-hook
+        (:append (lambda ()
+                   (when original-ns
+                     (setq-local cider-buffer-ns original-ns))
+                   ;; the type is what the candidates are annotated with
+                   (setq-local cider--debug-prompt-locals
+                               (mapcar (lambda (local)
+                                         (propertize (car local) 'type "local"))
+                                       locals))
+                   (add-hook 'completion-at-point-functions
+                             #'cider--debug-complete-at-point nil t)))
+      (cider-read-from-minibuffer prompt))))
+
 (defun cider--handle-debug (response)
   "Handle debugging notification.
 RESPONSE is a message received from the nrepl describing the input
@@ -825,8 +879,8 @@ needed.  It is expected to contain at least \"key\", \"input-type\", and
           (pcase input-type
             ("expression" (cider-debug-mode-send-reply
                            (condition-case nil
-                               (cider-read-from-minibuffer
-                                (or prompt "Expression: "))
+                               (cider--debug-read-expression
+                                (or prompt "Expression: ") response)
                              (quit "nil"))
                            key))
             ((pred sequencep)

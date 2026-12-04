@@ -320,3 +320,84 @@
   (it "binds each key to a distinct command"
     (let ((keys (mapcar #'car cider--debug-commands)))
       (expect (length keys) :to-equal (length (seq-uniq keys))))))
+
+;; An expression typed at a breakpoint is evaluated with the locals in scope
+;; there, which the server doesn't know to complete.
+(describe "cider--debug-complete-at-point"
+  (it "adds the locals of the breakpoint to what CIDER completes"
+    (spy-on 'cider-complete-at-point :and-call-fake
+            (lambda () (list 2 4 '("count" "conj") :exclusive 'no)))
+    (with-temp-buffer
+      (insert "(co")
+      (setq-local cider--debug-prompt-locals '("coll" "xs"))
+      (let ((capf (cider--debug-complete-at-point)))
+        (expect (seq-take capf 2) :to-equal '(2 4))
+        (expect (sort (all-completions "co" (nth 2 capf)) #'string<)
+                :to-equal '("coll" "conj" "count"))
+        (expect (nthcdr 3 capf) :to-equal '(:exclusive no)))))
+
+  (it "lists a var that a local shadows once"
+    (spy-on 'cider-complete-at-point :and-call-fake
+            (lambda () (list 2 4 '("count" "conj"))))
+    (with-temp-buffer
+      (insert "(co")
+      (setq-local cider--debug-prompt-locals '("count"))
+      (expect (all-completions "co" (nth 2 (cider--debug-complete-at-point)))
+              :to-equal '("count" "conj"))))
+
+  ;; The `cider' completion style asks the server without looking at the
+  ;; table, and is what the `cider' category gets by default.
+  (it "keeps the locals when the cider completion style is on"
+    (spy-on 'cider-complete :and-return-value '("count" "conj"))
+    (spy-on 'cider-complete-at-point :and-call-fake
+            (lambda ()
+              (list 2 4 (cider--completion-table
+                         (lambda (_) '("count" "conj"))))))
+    (with-temp-buffer
+      (insert "(co")
+      (setq-local cider--debug-prompt-locals '("coll" "xs"))
+      (let ((completion-category-overrides '((cider (styles cider basic))))
+            (table (nth 2 (cider--debug-complete-at-point))))
+        (expect (completion-all-completions "co" table nil 2)
+                :to-contain "coll")
+        (expect (completion-all-completions "co" table nil 2)
+                :to-contain "count"))))
+
+  (it "completes the locals alone when CIDER has nothing to offer"
+    (spy-on 'cider-complete-at-point :and-return-value nil)
+    (with-temp-buffer
+      (insert "(co")
+      (setq-local cider--debug-prompt-locals '("coll" "xs"))
+      (let ((capf (cider--debug-complete-at-point)))
+        (expect (all-completions "co" (nth 2 capf)) :to-equal '("coll")))))
+
+  (it "leaves a string to CIDER"
+    (spy-on 'cider-complete-at-point :and-return-value '(3 5 ("config.edn")))
+    (with-temp-buffer
+      (set-syntax-table clojure-mode-syntax-table)
+      (insert "(\"co")
+      (setq-local cider--debug-prompt-locals '("coll"))
+      (expect (cider--debug-complete-at-point) :to-equal '(3 5 ("config.edn"))))))
+
+;; `cider-read-from-minibuffer' sets the minibuffer up as well, with the
+;; namespace of the current buffer and its own completion function, so what
+;; the debugger adds has to come out on top of that.
+(describe "cider--debug-read-expression"
+  (it "gives the minibuffer the locals and the namespace of the breakpoint"
+    (spy-on 'read-from-minibuffer :and-call-fake
+            (lambda (&rest _)
+              (with-temp-buffer
+                (run-hooks 'minibuffer-setup-hook)
+                (list cider-buffer-ns
+                      cider--debug-prompt-locals
+                      (seq-take completion-at-point-functions 2)
+                      (get-text-property 0 'type (car cider--debug-prompt-locals))))))
+    (with-temp-buffer
+      (setq-local cider-buffer-ns "some.other-ns")
+      (expect (cider--debug-read-expression
+               "Expression to evaluate: "
+               (nrepl-dict "locals" '(("coll" "[1 2]") ("n" "3"))
+                           "original-ns" "demo.core"))
+              :to-equal '("demo.core" ("coll" "n")
+                          (cider--debug-complete-at-point cider-complete-at-point)
+                          "local")))))
