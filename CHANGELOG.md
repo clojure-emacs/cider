@@ -8,6 +8,7 @@
 
 ### New features
 
+- [#4256](https://github.com/clojure-emacs/cider/pull/4256): Tag the completion candidates of deprecated vars with `:company-deprecated`, so `company-mode` and `corfu` strike them through.
 - [#4255](https://github.com/clojure-emacs/cider/pull/4255): Complete the locals of the breakpoint in the debugger's expression prompts (`e`, `P`, `j`), which also resolve what is typed in the namespace of the code being debugged.
 - [#4241](https://github.com/clojure-emacs/cider/pull/4241): Add `cider-inspect-diff` (`C-c C-i =`), which shows how the values of two expressions differ in the inspector.
 - [#4242](https://github.com/clojure-emacs/cider/pull/4242): Complete the names of the project's resources (the non-code files in the classpath directories) inside the string of a `resource` call, e.g. `(io/resource "con|")`.

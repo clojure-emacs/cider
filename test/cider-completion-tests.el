@@ -135,10 +135,48 @@
     (spy-on 'cider-current-ns :and-return-value "user")
     (spy-on 'cider-current-repl :and-return-value nil)
     (spy-on 'cider-nrepl-sync-request :and-return-value (nrepl-dict "completions" nil))
+    (spy-on 'nrepl-aux-info :and-return-value (nrepl-dict "version-string" "0.64.1"))
     (cider-sync-request:complete "ma" "nil")
     (let ((request (car (spy-calls-args-for 'cider-nrepl-sync-request 0))))
       (expect (lax-plist-get request "extra-metadata")
-              :to-equal '("arglists")))))
+              :to-equal '("arglists"))))
+
+  (it "asks for the deprecated flag as well when cider-nrepl can send it"
+    (spy-on 'cider-current-ns :and-return-value "user")
+    (spy-on 'cider-current-repl :and-return-value nil)
+    (spy-on 'cider-nrepl-sync-request :and-return-value (nrepl-dict "completions" nil))
+    (dolist (version '("0.65.0-alpha1" "0.65.0" "0.65.1-SNAPSHOT" "1.0.0"))
+      (spy-on 'nrepl-aux-info :and-return-value (nrepl-dict "version-string" version))
+      (cider-sync-request:complete "ma" "nil")
+      (let ((request (car (spy-calls-args-for 'cider-nrepl-sync-request
+                                              (1- (spy-calls-count 'cider-nrepl-sync-request))))))
+        (expect (lax-plist-get request "extra-metadata")
+                :to-equal '("arglists" "deprecated")))))
+
+  (it "leaves the deprecated flag out when the version is unknown"
+    (spy-on 'cider-current-ns :and-return-value "user")
+    (spy-on 'cider-current-repl :and-return-value nil)
+    (spy-on 'cider-nrepl-sync-request :and-return-value (nrepl-dict "completions" nil))
+    (dolist (version '(nil "what"))
+      (spy-on 'nrepl-aux-info :and-return-value (nrepl-dict "version-string" version))
+      (cider-sync-request:complete "ma" "nil")
+      (let ((request (car (spy-calls-args-for 'cider-nrepl-sync-request
+                                              (1- (spy-calls-count 'cider-nrepl-sync-request))))))
+        (expect (lax-plist-get request "extra-metadata")
+                :to-equal '("arglists"))))))
+
+(describe "cider-company-deprecated"
+  (it "tells a deprecated candidate by the flag the server sent"
+    (let ((candidate (cider-completion--parse-candidate-map
+                      (nrepl-dict "candidate" "replace-first-char" "type" "function"
+                                  "deprecated" "true"))))
+      (expect (cider-company-deprecated candidate) :to-be-truthy)))
+
+  (it "is nil for a candidate without the flag"
+    (expect (cider-company-deprecated
+             (cider-completion--parse-candidate-map
+              (nrepl-dict "candidate" "map" "type" "function")))
+            :to-be nil)))
 
 (describe "cider-company-docsig"
   (it "uses the arglists that came with the candidate, without a request"

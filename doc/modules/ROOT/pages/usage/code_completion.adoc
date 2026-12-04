@@ -153,6 +153,10 @@ formatter to corfu:
 CIDER tags every candidate with a kind (the `:company-kind` completion
 property), which `kind-icon` maps to an icon.
 
+Deprecated vars are tagged as well (the `:company-deprecated` property), and
+both `company-mode` and `corfu` strike them through. This takes `cider-nrepl`
+0.65 or newer.
+
 === company-mode installation
 
 To install `company-mode`:
