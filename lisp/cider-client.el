@@ -932,6 +932,16 @@ resolve those to absolute paths."
                                                            :abort-on-input 'abort-on-input))))
     (nrepl-dict-get dict "completions")))
 
+(defun cider--complete-extra-metadata ()
+  "The metadata to ask `cider/complete' for with each candidate.
+A cider-nrepl older than 0.65 fails to answer when asked for the
+deprecated flag of a var that has it."
+  (let ((version (nrepl-dict-get (nrepl-aux-info "cider-version" (cider-current-repl))
+                                 "version-string")))
+    (if (and version (ignore-errors (version<= "0.65.0-alpha1" version)))
+        '("arglists" "deprecated")
+      '("arglists"))))
+
 (defun cider-sync-request:complete (prefix context)
   "Return a list of completions for PREFIX using nREPL's \"complete\" op.
 CONTEXT represents a completion context for compliment."
@@ -940,7 +950,7 @@ CONTEXT represents a completion context for compliment."
                                     "prefix" ,prefix
                                     "context" ,context
                                     "sort-order" "by-name"
-                                    "extra-metadata" ("arglists")
+                                    "extra-metadata" ,(cider--complete-extra-metadata)
                                     ,@(when cider-enhanced-cljs-completion-p '("enhanced-cljs-completion?" "t")))
                                   (cider-nrepl-sync-request :connection (cider-current-repl)
                                                            :abort-on-input 'abort-on-input))))

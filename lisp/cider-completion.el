@@ -120,9 +120,9 @@ if the candidate is not namespace-qualified."
 (defun cider-completion--parse-candidate-map (candidate-map)
   "Get \"candidate\" from CANDIDATE-MAP.
 Put the rest of what the server said about the candidate on it as text
-properties: `type' and `ns', plus `arglists' when present."
+properties: `type' and `ns', plus `arglists' and `deprecated' when present."
   (let ((candidate (nrepl-dict-get candidate-map "candidate")))
-    (dolist (key '("type" "ns" "arglists"))
+    (dolist (key '("type" "ns" "arglists" "deprecated"))
       (when-let* ((value (nrepl-dict-get candidate-map key)))
         (put-text-property 0 1 (intern key) value candidate)))
     candidate))
@@ -280,7 +280,8 @@ there all of the string is the thing to complete."
                :company-kind #'cider-company-symbol-kind
                :company-doc-buffer #'cider-create-compact-doc-buffer
                :company-location #'cider-company-location
-               :company-docsig #'cider-company-docsig)
+               :company-docsig #'cider-company-docsig
+               :company-deprecated #'cider-company-deprecated)
          ;; A string that names no resource is left to whatever else
          ;; completes in strings, such as file names.
          (when in-string '(:exclusive no)))))))
@@ -347,6 +348,10 @@ MACRO is non-nil if NAME is a macro."
   (format "%s: %s"
           (cider-eldoc-format-thing ns name name (if macro 'macro 'fn))
           arglists))
+
+(defun cider-company-deprecated (thing)
+  "Return non-nil if completion candidate THING is deprecated."
+  (get-text-property 0 'deprecated thing))
 
 (defun cider-company-docsig (thing)
   "Return signature for THING.
