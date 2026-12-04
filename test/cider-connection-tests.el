@@ -669,6 +669,15 @@
   ;; See https://github.com/clojure-emacs/cider/issues/3402
   (error "I should never be invoked!"))
 
+;; A jack-in names the server buffer before any REPL buffer exists, so the
+;; formatter can't wait for one to be created.
+(describe "the buffer name formatter"
+  (it "is in place once CIDER is loaded"
+    (expect (default-value 'nrepl-format-buffer-name-function)
+            :to-be #'cider-format-connection-params)
+    (expect (nrepl-server-buffer-name '(:project-dir "/tmp/some-project/"))
+            :not :to-match "%")))
+
 (describe "cider-format-connection-params"
   (it "Generates a pretty string. `:repl-type' can be symbol." ;; https://github.com/clojure-emacs/cider/issues/3402
     (expect (cider-format-connection-params nrepl-repl-buffer-name-template '(:project-dir "~/project"))
