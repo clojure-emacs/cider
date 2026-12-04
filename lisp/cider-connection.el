@@ -625,7 +625,6 @@ function with the repl buffer set as current."
             nrepl-namespace-handler-function #'cider--update-buffer-ns
             nrepl-close-connection-handler-function #'cider--close-connection
             nrepl-client-disconnected-handler-function #'cider--remove-session-on-disconnect
-            nrepl-format-buffer-name-function #'cider-format-connection-params
             nrepl-client-name "CIDER"
             nrepl-client-version cider-version
             nrepl-extra-eval-params-function

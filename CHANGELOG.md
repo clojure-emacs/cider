@@ -61,6 +61,7 @@
 ### Bugs fixed
 
 - [#4252](https://github.com/clojure-emacs/cider/pull/4252): Make the pretty-print menu take the key sequences of the keymap it replaced, so `C-c C-v C-f c d` pretty-prints the defun into a comment again.
+- [#4253](https://github.com/clojure-emacs/cider/pull/4253): Fix the first jack-in of an Emacs session naming its server buffer `*nrepl-server %s*`.
 - [#4247](https://github.com/clojure-emacs/cider/pull/4247): Fix `cider-toggle-trace-ns` tracing the namespace the REPL is in instead of the namespace of the buffer it is called from.
 - [#4246](https://github.com/clojure-emacs/cider/pull/4246): Prompt with words instead of the bare switch (`--ns=`, `--aliases=`) for the menu arguments that read a value.
 - [#4188](https://github.com/clojure-emacs/cider/pull/4188): Stop `cider-connect` from suggesting the port of a REPL connected to another host as a port on the local one.

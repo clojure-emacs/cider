@@ -502,6 +502,10 @@ removed."
                  (replace-regexp-in-string "\\(^[:-]\\)\\|\\([:-]$\\)" "")
                  (replace-regexp-in-string "[:-]\\([])*]\\)" "\\1"))))
 
+;; Installed when CIDER loads and not when the first REPL buffer is created,
+;; since the server buffer of a jack-in is named before there is a REPL.
+(setq nrepl-format-buffer-name-function #'cider-format-connection-params)
+
 (defun cider-make-session-name (params)
   "Create new session name given plist of connection PARAMS.
 Session name can be customized with `cider-session-name-template'."
