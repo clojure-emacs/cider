@@ -52,24 +52,24 @@ being set that way"
        (cider--make-result-overlay ,@overlay-args)
        ,@body)))
 
-(defconst cider-overlay--scale-time 0.01)
+;; The overlays that go away after a while are deleted from a timer.  The
+;; specs keep those timers to themselves and fire them by hand, since waiting
+;; for the clock failed whenever the machine was slow for a moment.
+(defvar cider-overlay--timers nil
+  "What the code under test scheduled, as (SECS FUNCTION . ARGS) entries.")
 
-(defun cider-overlay--scale-down-time (args)
-  (let ((plist (cdr args)))
-    (when-let* ((value (plist-get plist :duration))
-                ((numberp value)))
-      (setf (plist-get plist :duration)
-            (* value cider-overlay--scale-time))
-      (setf (cdr args) plist)))
-  args)
-
-(defun sleep--scale-down-time (args)
-  (list (* cider-overlay--scale-time (car args))))
-
-(defun cider-overlay--safe-to-speed-up-tests ()
-  (and (<= 28 emacs-major-version)
-       (not (member system-type
-                    '(ms-dos windows-nt cygwin darwin)))))
+(defun cider-overlay--pass-time (secs)
+  "Call what was scheduled for the next SECS seconds."
+  (let (due)
+    (setq cider-overlay--timers
+          (delq nil
+                (mapcar (lambda (timer)
+                          (if (<= (car timer) secs)
+                              (progn (push timer due) nil)
+                            (cons (- (car timer) secs) (cdr timer))))
+                        cider-overlay--timers)))
+    (dolist (timer (sort due (lambda (x y) (< (car x) (car y)))))
+      (apply (cadr timer) (cddr timer)))))
 
 (describe "cider--make-result-overlay"
   :var (overlay-count this-command)
@@ -86,21 +86,14 @@ being set that way"
                                the-count))))
     (fset 'end-of-next-line (lambda ()
                               (forward-line)
-                              (end-of-line)))
-    (when (cider-overlay--safe-to-speed-up-tests)
-      (advice-add #'cider--make-result-overlay
-                  :filter-args
-                  #'cider-overlay--scale-down-time)
-      (advice-add #'sleep-for
-                  :filter-args
-                  #'sleep--scale-down-time)))
+                              (end-of-line))))
 
-  (after-all
-    (when (cider-overlay--safe-to-speed-up-tests)
-      (advice-remove #'cider--make-result-overlay
-                     #'cider-overlay--scale-down-time)
-      (advice-remove #'sleep-for
-                     #'sleep--scale-down-time)))
+  (before-each
+    (setq cider-overlay--timers nil)
+    (spy-on 'run-at-time :and-call-fake
+            (lambda (secs _repeat function &rest args)
+              (push (cons secs (cons function args)) cider-overlay--timers)
+              nil)))
 
   (it "can create overlays"
     (cider--overlay-temp-buffer
@@ -157,9 +150,9 @@ being set that way"
   (describe "when overlay duration is given in secs"
     (it "erases overlays after that duration"
       (cider--with-overlay ("ok" :duration 1.5)
-        (sleep-for 1)
+        (cider-overlay--pass-time 1)
         (expect (overlay-count) :to-equal 1)
-        (sleep-for 1)
+        (cider-overlay--pass-time 1)
         (expect (overlay-count) :to-equal 0)))
 
     (it "overlays will be erased independently of each other"
@@ -168,9 +161,9 @@ being set that way"
         (end-of-next-line)
         (cider--make-result-overlay "ok" :duration 0.5)
         (expect (overlay-count) :to-equal 2)
-        (sleep-for 1)
+        (cider-overlay--pass-time 1)
         (expect (overlay-count) :to-equal 1)
-        (sleep-for 1)
+        (cider-overlay--pass-time 1)
         (expect (overlay-count) :to-equal 0)))
 
     (it "overlays don't respond to commands being run or insertions"
@@ -188,11 +181,11 @@ being set that way"
           (cider--make-result-overlay "ok" :duration type)
           (end-of-next-line))
         (expect (overlay-count) :to-equal 4)
-        ;; Doing nothing but sit there, one overlay should be removed just
-        ;; because of that.
-        (sleep-for 1)
+        ;; With nothing but time passing, one overlay should be removed
+        ;; just because of that.
+        (cider-overlay--pass-time 1)
         (expect (overlay-count) :to-equal 3)
-        (sleep-for 1)
+        (cider-overlay--pass-time 1)
         (expect (overlay-count) :to-equal 2))))
 
   (describe "when overlay duration is `change'"
