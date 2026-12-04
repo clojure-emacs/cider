@@ -219,6 +219,24 @@
       (expect (replay "C-u C-c C-v C-f C-g e" 'cider-eval-last-sexp)
               :to-equal '(cider-eval-last-sexp nil)))
 
+    (it "take every key sequence of the pretty-print keymap"
+      (let (bindings)
+        (dolist (entry (accessible-keymaps cider-eval-pprint-commands-map))
+          (map-keymap (lambda (event def)
+                        (when (and (symbolp def) (commandp def))
+                          (push (cons (key-description
+                                       (vconcat (car entry) (vector event)))
+                                      def)
+                                bindings)))
+                      (cdr entry)))
+        (expect (length bindings) :to-be-greater-than 10)
+        (dolist (binding bindings)
+          (expect (cons (car binding)
+                        (car (replay (concat "C-c C-v C-f " (car binding))
+                                     (cdr binding))))
+                  :to-equal binding)
+          (expect open :to-be nil))))
+
     (it "don't keep it for a later command"
       (expect (replay "C-u C-c C-d d" 'cider-doc) :to-equal '(cider-doc (4)))
       (expect cider--menu-prefix-arg :to-be nil)
