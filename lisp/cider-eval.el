@@ -1694,13 +1694,23 @@ zprint, or a custom var) for this invocation only."
     ("v" "Sexp at point" cider-eval-pprint-menu--sexp-at-point)
     ("d" "Defun at point" cider-eval-pprint-menu--defun)]
    ["Send pretty-printed value to"
-    ("c" "Comment (last sexp)" cider-eval-pprint-menu--last-sexp-to-comment)
-    ("D" "Comment (defun)" cider-eval-pprint-menu--defun-to-comment)
-    ("r" "REPL (last sexp)" cider-eval-pprint-menu--last-sexp-to-repl)]]
+    ("c e" "Comment (last sexp)" cider-eval-pprint-menu--last-sexp-to-comment)
+    ("c d" "Comment (defun)" cider-eval-pprint-menu--defun-to-comment)
+    ("j e" "REPL (last sexp)" cider-eval-pprint-menu--last-sexp-to-repl)]]
+  ;; The rest of the keys of `cider-eval-pprint-commands-map', and the ones
+  ;; the menu had for the last two commands before it took the keymap's.
   [:hide (lambda () t)
    ("C-e" "Last sexp" cider-eval-pprint-menu--last-sexp)
    ("C-v" "Sexp at point" cider-eval-pprint-menu--sexp-at-point)
-   ("C-d" "Defun at point" cider-eval-pprint-menu--defun)]
+   ("C-d" "Defun at point" cider-eval-pprint-menu--defun)
+   ("C-c e" "Comment (last sexp)" cider-eval-pprint-menu--last-sexp-to-comment)
+   ("C-c C-e" "Comment (last sexp)" cider-eval-pprint-menu--last-sexp-to-comment)
+   ("C-c d" "Comment (defun)" cider-eval-pprint-menu--defun-to-comment)
+   ("C-c C-d" "Comment (defun)" cider-eval-pprint-menu--defun-to-comment)
+   ("C-j e" "REPL (last sexp)" cider-eval-pprint-menu--last-sexp-to-repl)
+   ("C-j C-e" "REPL (last sexp)" cider-eval-pprint-menu--last-sexp-to-repl)
+   ("D" "Comment (defun)" cider-eval-pprint-menu--defun-to-comment)
+   ("r" "REPL (last sexp)" cider-eval-pprint-menu--last-sexp-to-repl)]
   (interactive)
   (cider--setup-menu 'cider-eval-pprint-menu))
 
