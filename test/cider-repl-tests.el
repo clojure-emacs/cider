@@ -790,3 +790,171 @@ PROPERTY should be a symbol of either 'text, 'ansi-context or
 
   (it "binds C-c M-m to the macroexpand menu, matching cider-mode"
     (expect (lookup-key cider-repl-mode-map (kbd "C-c M-m")) :to-be 'cider-macroexpand-menu)))
+
+(describe "cider-repl--state-fallback-p"
+  (before-each
+    (spy-on 'cider-runtime-clojure-p :and-return-value t)
+    (spy-on 'cider-nrepl-op-supported-p :and-return-value nil))
+
+  (it "is non-nil for a Clojure REPL without the track-state middleware"
+    (with-temp-buffer
+      (setq-local cider-repl-type 'clj)
+      (expect (cider-repl--state-fallback-p (current-buffer)) :to-be-truthy)))
+
+  (it "is nil when the middleware is there"
+    (spy-on 'cider-nrepl-op-supported-p :and-return-value t)
+    (with-temp-buffer
+      (setq-local cider-repl-type 'clj)
+      (expect (cider-repl--state-fallback-p (current-buffer)) :to-be nil)))
+
+  (it "is nil for a ClojureScript REPL"
+    (with-temp-buffer
+      (setq-local cider-repl-type 'cljs)
+      (expect (cider-repl--state-fallback-p (current-buffer)) :to-be nil)))
+
+  (it "is nil for other runtimes"
+    (spy-on 'cider-runtime-clojure-p :and-return-value nil)
+    (with-temp-buffer
+      (setq-local cider-repl-type 'clj)
+      (expect (cider-repl--state-fallback-p (current-buffer)) :to-be nil))))
+
+(describe "cider-repl--state-fallback-handler"
+  (before-each
+    (spy-on 'cider-repl--update-ns-cache))
+
+  (it "updates the cache with the namespaces that differ from the cached ones"
+    (with-temp-buffer
+      (setq-local cider-repl-ns-cache (nrepl-dict "a" (nrepl-dict "interns" (nrepl-dict))))
+      (cider-repl--state-fallback-handler
+       (current-buffer)
+       (nrepl-dict "value" (prin1-to-string
+                            "(dict \"a\" (dict \"interns\" (dict)) \"b\" (dict \"interns\" (dict \"f\" (dict \"fn\" \"true\"))))")))
+      (expect 'cider-repl--update-ns-cache :to-have-been-called-with
+              (nrepl-dict "b" (nrepl-dict "interns"
+                                          (nrepl-dict "f" (nrepl-dict "fn" "true")))))))
+
+  (it "treats everything as changed when nothing is cached yet"
+    (with-temp-buffer
+      (cider-repl--state-fallback-handler
+       (current-buffer) (nrepl-dict "value" (prin1-to-string "(dict \"a\" (dict))")))
+      (expect 'cider-repl--update-ns-cache :to-have-been-called-with
+              (nrepl-dict "a" (nrepl-dict)))))
+
+  (it "ignores the responses that carry no state"
+    (with-temp-buffer
+      (cider-repl--state-fallback-handler (current-buffer) (nrepl-dict "status" '("done")))
+      (cider-repl--state-fallback-handler (current-buffer) (nrepl-dict "value" "42"))
+      (cider-repl--state-fallback-handler (current-buffer) (nrepl-dict "value" "(unbalanced"))
+      (expect 'cider-repl--update-ns-cache :not :to-have-been-called)))
+
+  (it "does nothing once the REPL buffer is gone"
+    (let ((repl (generate-new-buffer " *dead repl*")))
+      (kill-buffer repl)
+      (cider-repl--state-fallback-handler repl (nrepl-dict "value" "\"(dict)\""))
+      (expect 'cider-repl--update-ns-cache :not :to-have-been-called))))
+
+(describe "cider-repl--update-ns-cache"
+  (it "merges the changed namespaces into the cache of the REPL"
+    (with-temp-buffer
+      (setq-local cider-repl-ns-cache (nrepl-dict "a" (nrepl-dict "aliases" (nrepl-dict))))
+      (cider-repl--update-ns-cache (nrepl-dict "b" (nrepl-dict "aliases" (nrepl-dict))))
+      (expect (nrepl-dict-keys cider-repl-ns-cache) :to-equal '("a" "b"))))
+
+  (it "refreshes the font-locking of the linked buffers the change affects"
+    (spy-on 'cider-refresh-dynamic-font-lock)
+    (with-temp-buffer
+      (let ((repl (current-buffer)))
+        (spy-on 'cider-repl--linked-buffer-p :and-call-fake (lambda (_) (eq (current-buffer) repl)))
+        (spy-on 'cider-current-ns :and-return-value "a")
+        (cider-repl--update-ns-cache (nrepl-dict "a" (nrepl-dict "aliases" (nrepl-dict))))
+        (expect 'cider-refresh-dynamic-font-lock :to-have-been-called-with
+                (nrepl-dict "aliases" (nrepl-dict)))))))
+
+(describe "cider-repl--request-state-fallback"
+  (before-each
+    (spy-on 'process-live-p :and-return-value t)
+    (spy-on 'cider-tooling-eval)
+    (spy-on 'cider-repl--state-fallback-namespaces
+            :and-return-value '("user" "demo.core")))
+
+  (it "asks for the namespaces Emacs has buffers for, in the tooling session"
+    (with-temp-buffer
+      (cider-repl--request-state-fallback (current-buffer))
+      (let ((code (car (spy-calls-args-for 'cider-tooling-eval 0))))
+        (expect code :to-match (regexp-quote "(keep (comp find-ns symbol) [\"user\" \"demo.core\"])")))))
+
+  (it "fetches clojure.core only until it's cached"
+    (with-temp-buffer
+      (cider-repl--request-state-fallback (current-buffer))
+      (expect (car (spy-calls-args-for 'cider-tooling-eval 0))
+              :to-match (regexp-quote "(when true [core])"))
+      (setq-local cider-repl-ns-cache (nrepl-dict "clojure.core" (nrepl-dict)))
+      (cider-repl--request-state-fallback (current-buffer))
+      (expect (car (spy-calls-args-for 'cider-tooling-eval 1))
+              :to-match (regexp-quote "(when false [core])"))))
+
+  (it "sends nothing over a dead connection"
+    (spy-on 'process-live-p :and-return-value nil)
+    (with-temp-buffer
+      (cider-repl--request-state-fallback (current-buffer))
+      (expect 'cider-tooling-eval :not :to-have-been-called))))
+
+(describe "cider-repl--state-fallback-namespaces"
+  (it "returns the REPL's namespace as a plain string"
+    (with-temp-buffer
+      (setq-local cider-buffer-ns (propertize "demo.core" 'face 'font-lock-type-face))
+      (let ((namespaces (cider-repl--state-fallback-namespaces (current-buffer))))
+        (expect namespaces :to-equal '("demo.core"))
+        (expect (text-properties-at 0 (car namespaces)) :to-be nil)))))
+
+(describe "cider-repl--state-fallback-watcher"
+  (before-each
+    (spy-on 'cider-repl--schedule-state-fallback))
+
+  (it "schedules a state request when an evaluation returns or fails"
+    (with-temp-buffer
+      (setq-local nrepl-tooling-session "tooling")
+      (cider-repl--state-fallback-watcher (nrepl-dict "session" "main" "value" "1"))
+      (cider-repl--state-fallback-watcher (nrepl-dict "session" "main" "status" '("eval-error")))
+      (expect 'cider-repl--schedule-state-fallback :to-have-been-called-times 2)))
+
+  (it "ignores the tooling session and the responses of other ops"
+    (with-temp-buffer
+      (setq-local nrepl-tooling-session "tooling")
+      (cider-repl--state-fallback-watcher (nrepl-dict "session" "tooling" "value" "1"))
+      (cider-repl--state-fallback-watcher (nrepl-dict "session" "main" "status" '("done")))
+      (cider-repl--state-fallback-watcher (nrepl-dict "session" "main" "completions" '()))
+      (expect 'cider-repl--schedule-state-fallback :not :to-have-been-called))))
+
+(describe "cider-repl--maybe-request-ns-state"
+  (before-each
+    (spy-on 'cider-current-repl :and-return-value 'repl)
+    (spy-on 'cider-current-ns :and-return-value "demo.core")
+    (spy-on 'cider-ns-load-cache :and-return-value (nrepl-dict "user" (nrepl-dict)))
+    (spy-on 'cider-repl--linked-buffer-p :and-return-value t)
+    (spy-on 'cider-repl--state-fallback-p :and-return-value t)
+    (spy-on 'cider-repl--schedule-state-fallback))
+
+  (it "asks for the state of a namespace the connection knows nothing about"
+    (cider-repl--maybe-request-ns-state)
+    (expect 'cider-repl--schedule-state-fallback :to-have-been-called-with 'repl))
+
+  (it "does nothing when the namespace is cached already"
+    (spy-on 'cider-ns-load-cache :and-return-value (nrepl-dict "demo.core" (nrepl-dict)))
+    (cider-repl--maybe-request-ns-state)
+    (expect 'cider-repl--schedule-state-fallback :not :to-have-been-called))
+
+  (it "does nothing for a server that reports its state on its own"
+    (spy-on 'cider-repl--state-fallback-p :and-return-value nil)
+    (cider-repl--maybe-request-ns-state)
+    (expect 'cider-repl--schedule-state-fallback :not :to-have-been-called))
+
+  (it "does nothing for a buffer that isn't linked to the REPL"
+    (spy-on 'cider-repl--linked-buffer-p :and-return-value nil)
+    (cider-repl--maybe-request-ns-state)
+    (expect 'cider-repl--schedule-state-fallback :not :to-have-been-called))
+
+  (it "does nothing without a connection"
+    (spy-on 'cider-current-repl :and-return-value nil)
+    (cider-repl--maybe-request-ns-state)
+    (expect 'cider-repl--schedule-state-fallback :not :to-have-been-called)))
