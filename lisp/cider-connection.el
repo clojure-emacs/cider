@@ -317,6 +317,8 @@ buffer."
        (when cider-auto-mode
          (cider-enable-on-existing-clojure-buffers))
 
+       (cider-repl--init-state-fallback)
+
        (run-hooks 'cider-connected-hook)))))
 
 (defun cider--disconnected-handler ()
@@ -601,6 +603,7 @@ Emits the notification message to the REPL buffer."
         (cider-repl--emit-interactive-output msg (or face 'font-lock-builtin-face))))))
 
 (declare-function cider-repl--state-handler "cider-repl")
+(declare-function cider-repl--init-state-fallback "cider-repl")
 (declare-function cider-repl-reset-markers "cider-repl")
 (defun cider-repl-create (params)
   "Create new repl buffer.
