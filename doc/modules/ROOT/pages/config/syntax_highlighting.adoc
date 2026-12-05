@@ -43,6 +43,13 @@ image::dynamic_font_lock_on.png[Dynamic Font-lock On]
 
 You can refer to the `cider-font-lock-dynamically` Elisp documentation for further details.
 
+The data behind all of this comes from ``cider-nrepl``'s `track-state` middleware,
+which reports what has changed after every evaluation. You don't need
+`cider-nrepl` for dynamic syntax highlighting, though. When you're connected to a plain
+Clojure nREPL server CIDER gets the same data with an evaluation of its own, for the
+namespaces of the buffers you have open and the namespaces they alias. Dynamic
+indentation works the same way there.
+
 == Syntax highlighting for reader conditionals
 
 By default CIDER will apply font-locking to unused reader conditional
