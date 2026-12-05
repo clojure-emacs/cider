@@ -1527,6 +1527,7 @@ property."
             (cider--treesit-install-static-font-lock)
           (font-lock-add-keywords nil cider--static-font-lock-keywords))
         (cider-refresh-dynamic-font-lock)
+        (cider-repl--maybe-request-ns-state)
         (font-lock-add-keywords nil cider--reader-conditionals-font-lock-keywords)
         ;; `font-lock-mode' might get enabled after `cider-mode'.
         (add-hook 'font-lock-mode-hook #'cider-refresh-dynamic-font-lock nil 'local)

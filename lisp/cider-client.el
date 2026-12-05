@@ -727,7 +727,8 @@ unless ALL is truthy."
   "Return the track-state namespace cache dict for REPL, or nil.
 REPL defaults to the current connection (function `cider-current-repl').
 This is the low-level accessor for `cider-repl-ns-cache' - a buffer-local
-in the REPL buffer kept up to date by the track-state middleware.  Readers
+in the REPL buffer kept up to date by the track-state middleware (or by an
+eval of CIDER's own when the server lacks it).  Readers
 layer their own policy (membership, full-dict lookup, the unknown-versus-not-
 loaded distinction) on top of this single access point."
   (when-let* ((repl (or repl (cider-current-repl))))
@@ -736,9 +737,8 @@ loaded distinction) on top of this single access point."
 (defun cider-ns-loaded-p (&optional ns)
   "Return non-nil when NS is loaded in the connected runtime.
 NS defaults to the current namespace.  Consults the track-state namespace
-cache first - which is free, but only populated when cider-nrepl is present -
-and otherwise falls back to a `find-ns' eval, so it works against a vanilla
-nREPL server too.  Returns nil when the namespace can't be determined."
+cache first - which is free, but doesn't cover every namespace or runtime -
+and otherwise falls back to a `find-ns' eval.  Returns nil when the namespace can't be determined."
   (when-let* ((ns (or ns (cider-current-ns 'no-default)))
               (repl (cider-current-repl)))
     (or
