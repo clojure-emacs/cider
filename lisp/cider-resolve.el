@@ -90,11 +90,11 @@ If it doesn't point anywhere, returns ALIAS."
 
 (defconst cider-resolve--prefix-regexp "\\`\\(?:#'\\)?\\([^/]+\\)/")
 
-(defun cider-resolve--core-ns-name ()
-  "Return the core namespace name for the current connection.
+(defun cider-resolve--core-ns-name (&optional repl)
+  "Return the name of the core namespace for REPL.
 Either \"cljs.core\" or \"clojure.core\", depending on the value of
-`cider-repl-type' in the connected REPL."
-  (if-let* ((repl (cider-current-repl)))
+`cider-repl-type' in REPL, which defaults to the current connection."
+  (if-let* ((repl (or repl (cider-current-repl))))
       (with-current-buffer repl
         (if (eq cider-repl-type 'cljs) "cljs.core" "clojure.core"))
     "clojure.core"))
@@ -132,11 +132,8 @@ Return nil only if VAR cannot be resolved."
 This will be clojure.core or cljs.core depending on the return value of the
 function `cider-repl-type'."
   (when-let* ((repl (cider-current-repl)))
-    (with-current-buffer repl
-      (nrepl-dict-get-in (cider-ns-load-cache repl)
-                         (list (if (eq cider-repl-type 'cljs)
-                                   "cljs.core"
-                                 "clojure.core"))))))
+    (nrepl-dict-get (cider-ns-load-cache repl)
+                    (cider-resolve--core-ns-name repl))))
 
 (defun cider-resolve-ns-symbols (ns)
   "Return a plist of all valid symbols in NS.
