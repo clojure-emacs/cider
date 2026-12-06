@@ -793,10 +793,10 @@ PROPERTY should be a symbol of either 'text, 'ansi-context or
 
 (describe "cider-repl--state-fallback-p"
   (before-each
-    (spy-on 'cider-runtime-clojure-p :and-return-value t)
+    (spy-on 'cider-runtime :and-return-value 'clojure)
     (spy-on 'cider-nrepl-op-supported-p :and-return-value nil))
 
-  (it "is non-nil for a Clojure REPL without the track-state middleware"
+  (it "is non-nil for a REPL without the track-state middleware"
     (with-temp-buffer
       (setq-local cider-repl-type 'clj)
       (expect (cider-repl--state-fallback-p (current-buffer)) :to-be-truthy)))
@@ -807,15 +807,27 @@ PROPERTY should be a symbol of either 'text, 'ansi-context or
       (setq-local cider-repl-type 'clj)
       (expect (cider-repl--state-fallback-p (current-buffer)) :to-be nil)))
 
-  (it "is nil for a ClojureScript REPL"
+  (it "is nil for a ClojureScript REPL hosted by a Clojure server"
     (with-temp-buffer
       (setq-local cider-repl-type 'cljs)
       (expect (cider-repl--state-fallback-p (current-buffer)) :to-be nil)))
 
-  (it "is nil for other runtimes"
-    (spy-on 'cider-runtime-clojure-p :and-return-value nil)
+  (it "is non-nil for a ClojureScript runtime with an nREPL server of its own"
+    (spy-on 'cider-runtime :and-return-value 'nbb)
+    (with-temp-buffer
+      (setq-local cider-repl-type 'cljs)
+      (expect (cider-repl--state-fallback-p (current-buffer)) :to-be-truthy)))
+
+  (it "is non-nil for a runtime CIDER knows nothing about"
+    (spy-on 'cider-runtime :and-return-value 'generic)
     (with-temp-buffer
       (setq-local cider-repl-type 'clj)
+      (expect (cider-repl--state-fallback-p (current-buffer)) :to-be-truthy)))
+
+  (it "is nil once the server has failed to evaluate the state request"
+    (with-temp-buffer
+      (setq-local cider-repl-type 'clj)
+      (setq-local cider-repl--state-fallback-failed t)
       (expect (cider-repl--state-fallback-p (current-buffer)) :to-be nil))))
 
 (describe "cider-repl--state-fallback-handler"
@@ -843,9 +855,23 @@ PROPERTY should be a symbol of either 'text, 'ansi-context or
   (it "ignores the responses that carry no state"
     (with-temp-buffer
       (cider-repl--state-fallback-handler (current-buffer) (nrepl-dict "status" '("done")))
-      (cider-repl--state-fallback-handler (current-buffer) (nrepl-dict "value" "42"))
-      (cider-repl--state-fallback-handler (current-buffer) (nrepl-dict "value" "(unbalanced"))
-      (expect 'cider-repl--update-ns-cache :not :to-have-been-called)))
+      (cider-repl--state-fallback-handler (current-buffer) (nrepl-dict "out" "noise"))
+      (expect 'cider-repl--update-ns-cache :not :to-have-been-called)
+      (expect cider-repl--state-fallback-failed :to-be nil)))
+
+  (it "gives up when the server can't evaluate the request"
+    (dolist (response (list (nrepl-dict "status" '("eval-error"))
+                            (nrepl-dict "status" '("error" "done"))
+                            (nrepl-dict "ex" "class java.lang.Exception")
+                            (nrepl-dict "value" "42")
+                            (nrepl-dict "value" "(unbalanced")))
+      (with-temp-buffer
+        (add-hook 'nrepl-response-handler-functions #'cider-repl--state-fallback-watcher nil 'local)
+        (cider-repl--state-fallback-handler (current-buffer) response)
+        (expect cider-repl--state-fallback-failed :to-be t)
+        (expect nrepl-response-handler-functions
+                :not :to-contain #'cider-repl--state-fallback-watcher)))
+    (expect 'cider-repl--update-ns-cache :not :to-have-been-called))
 
   (it "does nothing once the REPL buffer is gone"
     (let ((repl (generate-new-buffer " *dead repl*")))
@@ -875,7 +901,8 @@ PROPERTY should be a symbol of either 'text, 'ansi-context or
     (spy-on 'process-live-p :and-return-value t)
     (spy-on 'cider-tooling-eval)
     (spy-on 'cider-repl--state-fallback-namespaces
-            :and-return-value '("user" "demo.core")))
+            :and-return-value '("user" "demo.core"))
+    (spy-on 'cider-resolve--core-ns-name :and-return-value "clojure.core"))
 
   (it "asks for the namespaces Emacs has buffers for, in the tooling session"
     (with-temp-buffer
@@ -889,6 +916,17 @@ PROPERTY should be a symbol of either 'text, 'ansi-context or
       (expect (car (spy-calls-args-for 'cider-tooling-eval 0))
               :to-match (regexp-quote "(when true [core])"))
       (setq-local cider-repl-ns-cache (nrepl-dict "clojure.core" (nrepl-dict)))
+      (cider-repl--request-state-fallback (current-buffer))
+      (expect (car (spy-calls-args-for 'cider-tooling-eval 1))
+              :to-match (regexp-quote "(when false [core])"))))
+
+  (it "has the core namespace reported under the name CIDER looks for it"
+    (spy-on 'cider-resolve--core-ns-name :and-return-value "cljs.core")
+    (with-temp-buffer
+      (cider-repl--request-state-fallback (current-buffer))
+      (expect (car (spy-calls-args-for 'cider-tooling-eval 0))
+              :to-match (regexp-quote "(if (identical? n core) \"cljs.core\" (ns-name n))"))
+      (setq-local cider-repl-ns-cache (nrepl-dict "cljs.core" (nrepl-dict)))
       (cider-repl--request-state-fallback (current-buffer))
       (expect (car (spy-calls-args-for 'cider-tooling-eval 1))
               :to-match (regexp-quote "(when false [core])"))))
@@ -958,3 +996,15 @@ PROPERTY should be a symbol of either 'text, 'ansi-context or
     (spy-on 'cider-current-repl :and-return-value nil)
     (cider-repl--maybe-request-ns-state)
     (expect 'cider-repl--schedule-state-fallback :not :to-have-been-called)))
+
+(describe "cider-repl--init-state-fallback"
+  (it "gives a reused REPL buffer a fresh start"
+    (spy-on 'cider-repl--state-fallback-p :and-return-value t)
+    (spy-on 'cider-repl--schedule-state-fallback)
+    (with-temp-buffer
+      (setq-local cider-repl--state-fallback-failed t)
+      (cider-repl--init-state-fallback)
+      (expect cider-repl--state-fallback-failed :to-be nil)
+      (expect nrepl-response-handler-functions
+              :to-contain #'cider-repl--state-fallback-watcher)
+      (expect 'cider-repl--schedule-state-fallback :to-have-been-called))))

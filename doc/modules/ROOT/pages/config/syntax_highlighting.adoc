@@ -45,10 +45,11 @@ You can refer to the `cider-font-lock-dynamically` Elisp documentation for furth
 
 The data behind all of this comes from ``cider-nrepl``'s `track-state` middleware,
 which reports what has changed after every evaluation. You don't need
-`cider-nrepl` for dynamic syntax highlighting, though. When you're connected to a plain
-Clojure nREPL server CIDER gets the same data with an evaluation of its own, for the
+`cider-nrepl` for dynamic syntax highlighting, though. When the nREPL server
+doesn't have the middleware CIDER gets the same data with an evaluation of its own, for the
 namespaces of the buffers you have open and the namespaces they alias. Dynamic
-indentation works the same way there.
+indentation works the same way there. This is known to work with plain Clojure
+nREPL servers, nbb, Basilisp and let-go.
 
 == Syntax highlighting for reader conditionals
 
