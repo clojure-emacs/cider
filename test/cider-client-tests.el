@@ -546,6 +546,20 @@
     (expect (cider-expected-ns "/cider--proj/src/foo/bar.clj") :to-equal
             "foo.bar")))
 
+(describe "cider-sync-request:ns-path"
+  (it "treats the empty strings Babashka sends as no path"
+    (spy-on 'cider-nrepl-sync-request :and-return-value
+            (nrepl-dict "path" "" "url" "" "status" '("done")))
+    (expect (cider-sync-request:ns-path "demo.core") :to-be nil)
+    (expect (cider-sync-request:ns-path "demo.core" 'favor-url) :to-be nil))
+
+  (it "favors the url only when asked to"
+    (spy-on 'cider-nrepl-sync-request :and-return-value
+            (nrepl-dict "path" "demo/core.clj" "url" "file:/src/demo/core.clj"))
+    (expect (cider-sync-request:ns-path "demo.core") :to-equal "demo/core.clj")
+    (expect (cider-sync-request:ns-path "demo.core" 'favor-url)
+            :to-equal "file:/src/demo/core.clj")))
+
 (describe "cider-interrupt-repl"
   (it "interrupts every pending request, dispatched on the given REPL"
     (spy-on 'nrepl-request:interrupt)

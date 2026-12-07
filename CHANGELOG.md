@@ -63,6 +63,7 @@
 
 ### Bugs fixed
 
+- [#4259](https://github.com/clojure-emacs/cider/pull/4259): Fix `cider-find-ns` opening a directory when Babashka can't tell where a namespace lives.
 - [#4259](https://github.com/clojure-emacs/cider/pull/4259): Have `cider-interrupt` say so when the nREPL server has no way to interrupt an evaluation.
 - [#4259](https://github.com/clojure-emacs/cider/pull/4259): Make `cider-apropos` work on Babashka, and refuse it in hosted ClojureScript REPLs, where it returned Clojure vars.
 - [#4259](https://github.com/clojure-emacs/cider/pull/4259): Show the nREPL version in the REPL banner and `cider-describe-connection` for Babashka releases that run nREPL itself, where they said `babashka.nrepl nil`.
