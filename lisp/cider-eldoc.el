@@ -405,7 +405,8 @@ point has a valid eldoc, use that; otherwise use the first symbol of the sexp."
 
 (defun cider-eldoc--lookup-applicable-p (thing)
   "Return non-nil when an eldoc lookup makes sense for THING."
-  (and (cider-nrepl-op-supported-p "cider/eldoc")
+  (and (or (cider-nrepl-op-supported-p "cider/eldoc")
+           (cider-nrepl-op-supported-p "lookup"))
        thing
        ;; ignore blank things
        (not (string-blank-p thing))
@@ -488,22 +489,95 @@ immediate result."
   (let ((thing (cider-eldoc--convert-ns-keywords thing)))
     (when (cider-eldoc--lookup-applicable-p thing)
       (or (cider-eldoc--local-info thing)
-          (when-let* ((eldoc-info (cider-eldoc-request
-                                   :sym thing
-                                   :context (cider-completion-get-context t))))
+          (when-let* ((eldoc-info
+                       (if (cider-eldoc--use-lookup-p)
+                           (cider-eldoc--lookup-response
+                            (cider-sync-request:lookup thing nil 'abort-on-input))
+                         (cider-eldoc-request
+                          :sym thing
+                          :context (cider-completion-get-context t)))))
             (cider-eldoc--build-info thing eldoc-info))))))
+
+(defun cider-eldoc--use-lookup-p ()
+  "Return non-nil when eldoc has to make do with nREPL's own lookup op.
+That's the case when the server has no eldoc op, which comes with
+cider-nrepl."
+  (and (not (cider-nrepl-op-supported-p "cider/eldoc"))
+       (cider-nrepl-op-supported-p "lookup")))
+
+(defun cider-eldoc--parse-arglists (arglists-str)
+  "Split ARGLISTS-STR into a list of arglists, each a list of strings.
+ARGLISTS-STR holds the argument vectors of a var the way the lookup op
+prints them, as in \"([x] [x & more])\".  Return nil if it doesn't read as
+that."
+  (with-temp-buffer
+    (set-syntax-table clojure-mode-syntax-table)
+    (insert arglists-str)
+    (goto-char (point-min))
+    (condition-case nil
+        (let (arglists)
+          (while (re-search-forward "\\[" nil t)
+            (let ((end (save-excursion (backward-char) (forward-sexp) (1- (point))))
+                  args)
+              (skip-chars-forward " \t\n,")
+              (while (< (point) end)
+                (let ((start (point)))
+                  (forward-sexp)
+                  (push (buffer-substring-no-properties start (point)) args))
+                (skip-chars-forward " \t\n,"))
+              (goto-char (1+ end))
+              (push (nreverse args) arglists)))
+          (nreverse arglists))
+      (scan-error nil))))
+
+(defun cider-eldoc--form-string (form)
+  "Return FORM, a part of a special form's signature, as a string.
+The lookup op sends a nested part, like the bindings of `let', as a list."
+  (if (listp form)
+      (format "[%s]" (mapconcat #'cider-eldoc--form-string form " "))
+    form))
+
+(defun cider-eldoc--lookup-response (info)
+  "Return what the lookup op said about a symbol, INFO, as an eldoc response.
+Return nil when INFO has nothing to show: lookup knows vars and special
+forms, but nothing of the host platform."
+  (when (and (nrepl-dict-p info) (nrepl-dict-get info "name"))
+    (let* ((special (nrepl-dict-get info "special-form"))
+           (arglists (if special
+                         (mapcar (lambda (form)
+                                   (mapcar #'cider-eldoc--form-string form))
+                                 (nrepl-dict-get info "forms"))
+                       (when-let* ((str (nrepl-dict-get info "arglists-str")))
+                         (cider-eldoc--parse-arglists str))))
+           (docstring (nrepl-dict-get info "doc")))
+      (when (or arglists docstring)
+        (nrepl-dict "ns" (nrepl-dict-get info "ns")
+                    "name" (nrepl-dict-get info "name")
+                    "eldoc" arglists
+                    "docstring" docstring
+                    "type" (cond
+                            (special "special-form")
+                            ((nrepl-dict-get info "macro") "macro")
+                            (arglists "function")
+                            (t "variable")))))))
 
 (defun cider-eldoc--request-async (thing k)
   "Request `cider/eldoc' for THING asynchronously and call K with the dict or nil.
 Unlike the synchronous path this never blocks Emacs, so it needs no
-`abort-on-input'."
+`abort-on-input'.  A server without the op is asked to look THING up
+instead (see `cider-eldoc--use-lookup-p')."
   (if-let* ((connection (cider-current-repl)))
-      (let ((accumulated nil))
+      (let ((accumulated nil)
+            (lookup (cider-eldoc--use-lookup-p)))
         (cider-nrepl-send-request
-         `("op" "cider/eldoc"
-           "ns" ,(cider-current-ns)
-           "sym" ,thing
-           "context" ,(cider-completion-get-context t))
+         (if lookup
+             `("op" "lookup"
+               "ns" ,(cider-current-ns)
+               "sym" ,thing)
+           `("op" "cider/eldoc"
+             "ns" ,(cider-current-ns)
+             "sym" ,thing
+             "context" ,(cider-completion-get-context t)))
          (lambda (response)
            (nrepl-dbind-response response (status id)
              (setq accumulated (if accumulated
@@ -516,9 +590,12 @@ Unlike the synchronous path this never blocks Emacs, so it needs no
                (nrepl--mark-id-completed id)
                ;; Like the synchronous `cider-sync-request:eldoc', treat
                ;; `no-eldoc' as no info, so callers fall back.
-               (funcall k (unless (member "no-eldoc"
-                                          (nrepl-dict-get accumulated "status"))
-                            accumulated)))))
+               (funcall k (cond
+                           (lookup (cider-eldoc--lookup-response
+                                    (nrepl-dict-get accumulated "info")))
+                           ((not (member "no-eldoc"
+                                         (nrepl-dict-get accumulated "status")))
+                            accumulated))))))
          connection))
     (funcall k nil)))
 
