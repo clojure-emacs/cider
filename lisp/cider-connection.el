@@ -261,6 +261,7 @@ See `cider-connection-capabilities'."
              ('nbb '(cljs))
              ('scittle '(cljs))
              ('let-go '(let-go))
+             ('basilisp '(basilisp))
              (_ '()))
            (when
                (eq cider-repl-type 'cljs)
@@ -359,6 +360,8 @@ about this buffer (like variable `cider-repl-type')."
                               (cider--nrepl-version)))
                      ((cider--let-go-version)
                       (format " (let-go %s)" (cider--let-go-version)))
+                     ((cider--basilisp-version)
+                      (format " (Basilisp %s)" (cider--basilisp-version)))
                      (t "")))
            (info (concat endpoint runtime)))
       (if cider-default-session
