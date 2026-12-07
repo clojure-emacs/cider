@@ -295,10 +295,11 @@ font-locking refreshed."
 ;; dynamic font-locking, dynamic indentation and the namespace load state
 ;; working there.
 ;;
-;; The eval is tried on any server that lacks the middleware and given up on
-;; for good the first time it fails, so a runtime that can't run it costs one
-;; failed request.  It's known to work on Clojure, nbb, Basilisp and let-go.
-;; Babashka implements the middleware's op itself.
+;; The eval is the fallback of the `cider/get-state' op (see
+;; cider-eval-fallbacks.el, which has the code), so it's tried on any server
+;; that lacks the middleware and given up on for good the first time it
+;; fails.  It's known to work on Clojure, nbb, Basilisp and let-go.  Babashka
+;; implements the middleware's op itself.
 ;;
 ;; Limitations:
 ;;
@@ -322,84 +323,6 @@ font-locking refreshed."
 ;;   and the eval follow the same contract, and report removed namespaces.
 ;; - Run the eval on the Clojure side of a hosted ClojureScript REPL against
 ;;   the analyzer's data.
-;; - Share the try-once-then-give-up logic with the other features that
-;;   could work without cider-nrepl (macroexpansion, undef, the namespace
-;;   browser).
-
-(defconst cider-repl--state-fallback-code
-  "(let [core (some find-ns '[clojure.core basilisp.core])
-      core-map (ns-map core)
-      q (fn [x] (pr-str (str x)))
-      dict (fn [items] (str \"(dict \" (apply str (interpose \" \" items)) \")\"))
-      ks [:deprecated :macro :test :indent :style/indent]
-      index-of (fn [coll x] (first (keep-indexed (fn [i y] (when (= x y) i)) coll)))
-      infer-indent (fn [sym m]
-                     (let [arglists (:arglists m)
-                           arglist (remove (fn [a] (or (= a '&env) (= a '&form))) (first arglists))
-                           idx (partial index-of arglist)]
-                       (when (and (= 1 (count arglists))
-                                  (sequential? (first arglists))
-                                  (not (re-find #\"^def\" (str sym))))
-                         (or (idx '&)
-                             (let [then (idx 'then) else (idx 'else)]
-                               (when (and then else (= else (dec (count arglist))))
-                                 then))
-                             (some idx '[body forms clauses args body-expr fntail fn-tail])))))
-      infer-indent? (fn [sym m]
-                      (and (:macro m)
-                           (not (contains? m :style/indent))
-                           (not (contains? m :indent))
-                           (not (:macro (meta (get core-map sym))))
-                           (not (re-find #\"^(clojure[.]|cljs[.]|basilisp[.]core)\"
-                                         (if-let [n (:ns m)] (str (ns-name n)) \"\")))))
-      var-meta (fn [sym v]
-                 (let [m (meta v)
-                       indent (when (infer-indent? sym m) (infer-indent sym m))
-                       m (if indent (assoc m :style/indent indent) m)
-                       o (deref v)]
-                   (dict (reduce (fn [acc k]
-                                   (if-let [x (get m k)]
-                                     (conj acc (q (subs (str k) 1)) (q (pr-str x)))
-                                     acc))
-                                 (if (and (not (:macro m))
-                                          (or (fn? o)
-                                              (re-find #\"[Mm]ulti_?[Ff](n|unction)\" (str (type o)))))
-                                   [(q \"fn\") (q \"true\")]
-                                   [])
-                                 ks))))
-      state (fn [n]
-              (dict [(q \"aliases\")
-                     (dict (mapcat (fn [[a n]] [(q a) (q (ns-name n))]) (ns-aliases n)))
-                     (q \"interns\")
-                     (dict (reduce-kv (fn [acc s v]
-                                        (if (and (var? v)
-                                                 (or (identical? n core)
-                                                     (not (identical? v (get core-map s)))))
-                                          (conj acc (q s) (var-meta s v))
-                                          acc))
-                                      [] (ns-map n)))]))
-      wanted (keep (comp find-ns symbol) %s)
-      nss (distinct (concat (when %s [core]) wanted (mapcat (comp vals ns-aliases) wanted)))]
-  (dict (mapcat (fn [n] [(q (if (identical? n core) %s (ns-name n))) (state n)]) nss)))"
-  "Clojure code computing what the track-state middleware reports.
-A format string taking a vector of namespace names, whether to include the
-core namespace, and the name to report it under.  It evaluates to a string
-holding an nREPL dict, in its Emacs Lisp printed form, that maps each of
-those namespaces that's loaded, and each namespace they alias, to its
-aliases and vars.  The core namespace goes by the name CIDER looks for it
-under, whatever the dialect calls it.
-
-The code sticks to what the Clojure dialects have in common, so that it runs
-on all the runtimes listed above: no host interop, no dynamic vars, no
-exception handling, and a dict that's put together as a string instead of
-being printed.
-
-A macro without indentation metadata gets its indentation inferred from its
-arglist, by the rules of `orchard.indent' that need nothing else: the
-position of `&', of a `then' followed by a final `else', or of a parameter
-named like a body.  The rules matching a macro's name against the ones in
-clojure.core are left out, except that a macro named exactly like one there
-gets nothing inferred - `clojure-mode' then indents it like its namesake.")
 
 (defconst cider-repl--state-fallback-delay 0.2
   "Seconds to wait after an evaluation before asking for the server state.
@@ -409,18 +332,11 @@ single request.")
 (defvar-local cider-repl--state-fallback-timer nil
   "The pending server state request of this REPL, if any.")
 
-(defvar-local cider-repl--state-fallback-failed nil
-  "Non-nil if the server of this REPL couldn't evaluate the state request.")
-
 (defun cider-repl--state-fallback-p (repl)
   "Return non-nil if REPL has to compute the server state with an eval.
-That's the case for servers without the track-state middleware.  A
-ClojureScript REPL hosted by a Clojure server is left alone: the eval would
-run in Clojure there, and report its namespaces instead."
-  (with-current-buffer repl
-    (and (not cider-repl--state-fallback-failed)
-         (not (and (eq cider-repl-type 'cljs) (cider-runtime-clojure-p)))
-         (not (cider-nrepl-op-supported-p "cider/get-state" repl 'skip-ensure)))))
+That's the case for servers without the track-state middleware that can
+evaluate the code standing in for it."
+  (cider-eval-fallback-p "cider/get-state" repl))
 
 (defun cider-repl--state-fallback-namespaces (repl)
   "Return the namespaces of REPL and of the buffers linked to it."
@@ -435,47 +351,41 @@ run in Clojure there, and report its namespaces instead."
     (delete-dups namespaces)))
 
 (defun cider-repl--state-fallback-handler (repl response)
-  "Update the namespace cache of REPL from RESPONSE, an eval response.
-If RESPONSE reports that the evaluation failed, give up on the eval-based
-state for REPL, instead of failing again after every evaluation."
+  "Update the namespace cache of REPL from RESPONSE to a state request.
+Once the request is over, stop watching the evaluations of REPL if the
+server turned out to be unable to answer it."
   (when (buffer-live-p repl)
     (with-current-buffer repl
-      (let* ((value (nrepl-dict-get response "value"))
-             ;; The value is the printed form of a string, hence the two reads.
-             (state (and value (ignore-errors (read (read value))))))
-        (cond
-         ((nrepl-dict-p state)
-          ;; Only what differs from the cache counts as a change, like in the
-          ;; deltas the middleware sends.
-          (cider-repl--update-ns-cache
-           (nrepl-dict-filter (lambda (ns ns-state)
-                                (not (equal ns-state (nrepl-dict-get cider-repl-ns-cache ns))))
-                              state)))
-         ((or value
-              (nrepl-dict-get response "ex")
-              (member "eval-error" (nrepl-dict-get response "status"))
-              (member "error" (nrepl-dict-get response "status")))
-          (setq cider-repl--state-fallback-failed t)
+      (when-let* ((state (nrepl-dict-get response "changed-namespaces")))
+        ;; Only what differs from the cache counts as a change, like in the
+        ;; deltas the middleware sends.
+        (cider-repl--update-ns-cache
+         (nrepl-dict-filter (lambda (ns ns-state)
+                              (not (equal ns-state (nrepl-dict-get cider-repl-ns-cache ns))))
+                            state)))
+      (when (member "done" (nrepl-dict-get response "status"))
+        (nrepl--mark-id-completed (nrepl-dict-get response "id"))
+        (unless (cider-repl--state-fallback-p repl)
           (remove-hook 'nrepl-response-handler-functions
-                       #'cider-repl--state-fallback-watcher 'local)))))))
+                       #'cider-repl--state-fallback-watcher 'local))))))
 
 (defun cider-repl--request-state-fallback (repl)
   "Ask REPL for the state of the namespaces Emacs has buffers for."
   (when (buffer-live-p repl)
     (with-current-buffer repl
       (setq cider-repl--state-fallback-timer nil)
-      (when (process-live-p (get-buffer-process repl))
-        (cider-tooling-eval
-         (let ((core-ns (cider-resolve--core-ns-name repl)))
-           (format cider-repl--state-fallback-code
-                   (format "[%s]" (mapconcat #'prin1-to-string
-                                             (cider-repl--state-fallback-namespaces repl)
-                                             " "))
-                   ;; The core namespace never changes, so it's fetched only once.
-                   (if (nrepl-dict-get cider-repl-ns-cache core-ns) "false" "true")
-                   (prin1-to-string core-ns)))
-         (apply-partially #'cider-repl--state-fallback-handler repl)
-         nil repl)))))
+      (when (and (process-live-p (get-buffer-process repl))
+                 (cider-repl--state-fallback-p repl))
+        (let ((core-ns (cider-resolve--core-ns-name repl)))
+          (cider-nrepl-send-request
+           `("op" "cider/get-state"
+             "namespaces" ,(cider-repl--state-fallback-namespaces repl)
+             "core-ns" ,core-ns
+             ;; The core namespace never changes, so it's fetched only once.
+             ,@(when (nrepl-dict-get cider-repl-ns-cache core-ns)
+                 '("skip-core" t)))
+           (apply-partially #'cider-repl--state-fallback-handler repl)
+           repl))))))
 
 (defun cider-repl--schedule-state-fallback (repl)
   "Schedule a request for the server state of REPL.
@@ -499,8 +409,6 @@ the state request is one of them."
 
 (defun cider-repl--init-state-fallback ()
   "Set up the eval-based server state for the current REPL, if it needs it."
-  ;; A REPL buffer that's reused for a new connection gets a fresh start.
-  (setq cider-repl--state-fallback-failed nil)
   (when (cider-repl--state-fallback-p (current-buffer))
     (add-hook 'nrepl-response-handler-functions #'cider-repl--state-fallback-watcher nil 'local)
     (cider-repl--schedule-state-fallback (current-buffer))))

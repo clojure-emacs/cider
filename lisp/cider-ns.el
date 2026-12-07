@@ -862,7 +862,7 @@ when NS has another alias, or another namespace has ALIAS or REFER."
 When connected, complete over the namespaces loaded in the REPL."
   (completing-read "Require namespace: "
                    (when (and (cider-connected-p)
-                              (cider-nrepl-op-supported-p "cider/ns-list"))
+                              (cider-nrepl-op-available-p "cider/ns-list"))
                      (cider-sync-request:ns-list))
                    nil nil nil 'cider-ns-edit--ns-history))
 
