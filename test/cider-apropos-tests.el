@@ -44,16 +44,36 @@
 
 (describe "cider-apropos-request"
   (it "raises a user-error in a ClojureScript context"
-    (spy-on 'cider-connected-p :and-return-value t)
-    (spy-on 'cider-runtime-clojure-p :and-return-value nil)
-    (expect (cider-apropos-request "test") :to-throw 'user-error))
+    (with-temp-buffer
+      (setq-local cider-connection-capabilities '(cljs))
+      (spy-on 'cider-current-repl :and-return-value (current-buffer))
+      (spy-on 'cider-nrepl-sync-request)
+      (expect (cider-apropos-request "test") :to-throw 'user-error)
+      (expect 'cider-nrepl-sync-request :not :to-have-been-called)))
+
+  (it "raises a user-error for a REPL that became a ClojureScript one later"
+    (with-temp-buffer
+      (setq-local cider-connection-capabilities '(clojure jvm-compilation-errors))
+      (setq-local cider-repl-type 'cljs)
+      (spy-on 'cider-current-repl :and-return-value (current-buffer))
+      (spy-on 'cider-nrepl-sync-request)
+      (expect (cider-apropos-request "test") :to-throw 'user-error)
+      (expect 'cider-nrepl-sync-request :not :to-have-been-called)))
+
+  (it "sends the request to a runtime that isn't Clojure, like Babashka"
+    (with-temp-buffer
+      (setq-local cider-connection-capabilities '(babashka jvm-compilation-errors))
+      (spy-on 'cider-current-repl :and-return-value (current-buffer))
+      (spy-on 'cider-current-ns :and-return-value "user")
+      (spy-on 'cider-nrepl-sync-request :and-return-value
+              (nrepl-dict "apropos-matches" '("match")))
+      (expect (cider-apropos-request "test") :to-equal '("match"))))
 
   (describe "the request"
     :var (request)
     (before-each
       (setq request nil)
-      (spy-on 'cider-connected-p :and-return-value t)
-      (spy-on 'cider-runtime-clojure-p :and-return-value t)
+      (spy-on 'cider-current-repl :and-return-value nil)
       (spy-on 'cider-current-ns :and-return-value "user")
       (spy-on 'cider-nrepl-sync-request :and-call-fake
               (lambda (req &rest _) (setq request req) (nrepl-dict))))
