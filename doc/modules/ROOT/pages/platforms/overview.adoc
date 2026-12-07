@@ -60,6 +60,7 @@ evaluates a bit of Clojure of its own to get the answer:
 * macroexpansion (`cider-macroexpand-1`, `cider-macroexpand-all`)
 * undefining vars (`cider-undef`, `cider-undef-all`)
 * the namespace browser (`cider-browse-ns`, `cider-browse-ns-all`)
+* jumping to a namespace (`cider-find-ns`), as long as it was loaded from a file
 * completion of namespace names in the prompts that read one
 
 That code sticks to what the Clojure dialects have in common. It's known to

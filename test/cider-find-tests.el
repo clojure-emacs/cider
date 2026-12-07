@@ -50,6 +50,21 @@
     (spy-on 'cider-nrepl-op-supported-p :and-return-value nil)
     (expect (cider-find-ns) :to-throw 'user-error)))
 
+(describe "cider--find-ns"
+  (it "jumps to the file of the namespace"
+    (spy-on 'cider-sync-request:ns-path :and-return-value "file:/src/demo/core.clj")
+    (spy-on 'cider-find-file :and-return-value 'buffer)
+    (spy-on 'cider-jump-to)
+    (cider--find-ns "demo.core")
+    (expect 'cider-jump-to :to-have-been-called-with 'buffer nil nil))
+
+  (it "says the namespace can't be found when its file can't be opened"
+    (spy-on 'cider-sync-request:ns-path :and-return-value "clojure/string.cljs")
+    (spy-on 'cider-find-file :and-return-value nil)
+    (spy-on 'cider-jump-to)
+    (expect (cider--find-ns "clojure.string") :to-throw 'user-error)
+    (expect 'cider-jump-to :not :to-have-been-called)))
+
 (describe "cider-find-keyword"
   ;; Regression test: a single `C-u' must NOT open another window; only `-'
   ;; or a double prefix should, matching the sibling find commands and the

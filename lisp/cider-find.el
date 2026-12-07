@@ -195,8 +195,9 @@ Invert meaning of `cider-prompt-for-symbol' if PREFIX indicates it should be."
 (defun cider--find-ns (ns &optional other-window)
   "Find the file containing NS's definition.
 Optionally open it in a different window if OTHER-WINDOW is truthy."
-  (if-let* ((path (cider-sync-request:ns-path ns)))
-      (cider-jump-to (cider-find-file path) nil other-window)
+  (if-let* ((path (cider-sync-request:ns-path ns))
+            (buffer (cider-find-file path)))
+      (cider-jump-to buffer nil other-window)
     (user-error "Can't find namespace `%s'" ns)))
 
 ;;;###autoload

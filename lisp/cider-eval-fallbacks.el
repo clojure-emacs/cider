@@ -390,6 +390,26 @@ Only the vars and the aliases of the namespace go, not what it refers to."
   (dict [(q \"ns-vars\") (lst (map q (sort (map str (keys (if n (ns-publics n) {}))))))]))"
           (cider-plist-get request "ns")))
 
+(defun cider--eval-fallback:ns-path (request)
+  "Return the code standing in for the cider/ns-path REQUEST.
+A namespace doesn't know its file, so this is the file of the first of its
+vars that has one, leaving out the stand-ins runtimes use for code that
+came from a REPL.  Where the file is relative to the classpath and the
+runtime can tell where that leads, it's given as a url, like the op does."
+  (format "(let [n (find-ns '%s)
+      file (when n
+             (some (fn [v]
+                     (let [f (:file (meta v))]
+                       (when (and (string? f)
+                                  (not= f \"NO_SOURCE_PATH\")
+                                  (re-find #\"^[^<*]\" f))
+                         f)))
+                   (vals (ns-interns n))))
+      resource (resolve 'clojure.java.io/resource)
+      path (when file (if-let [u (when resource (resource file))] (str u) file))]
+  (dict (if path [(q \"path\") (q path) (q \"url\") (q path)] [])))"
+          (cider-plist-get request "ns")))
+
 (defun cider--eval-fallback:ns-vars-with-meta (request)
   "Return the code standing in for the cider/ns-vars-with-meta REQUEST.
 Of the var queries the op takes it knows a single one: any \"var-query\"
@@ -413,6 +433,7 @@ means the private vars, and none the public ones."
 (cider-register-eval-fallback "cider/undef" #'cider--eval-fallback:undef)
 (cider-register-eval-fallback "cider/undef-all" #'cider--eval-fallback:undef-all)
 (cider-register-eval-fallback "cider/ns-list" #'cider--eval-fallback:ns-list)
+(cider-register-eval-fallback "cider/ns-path" #'cider--eval-fallback:ns-path)
 (cider-register-eval-fallback "cider/ns-vars" #'cider--eval-fallback:ns-vars)
 (cider-register-eval-fallback "cider/ns-vars-with-meta" #'cider--eval-fallback:ns-vars-with-meta)
 
