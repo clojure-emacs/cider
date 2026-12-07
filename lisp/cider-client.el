@@ -854,10 +854,14 @@ This is the keyword-argument form; `cider-sync-request:apropos' is the legacy
 positional shim retained for backward compatibility."
   ;; Apropos resolves symbols against the JVM Clojure runtime (orchard has no
   ;; ClojureScript branch), so it returns misleading results in a cljs context.
-  ;; Guard on `cider-connected-p' so a disconnected session still gets the
-  ;; regular "no REPL" error rather than this one.
-  (when (and (cider-connected-p) (not (cider-runtime-clojure-p)))
-    (user-error "Apropos is only supported for Clojure, not ClojureScript"))
+  ;; Other runtimes are left to the op check: Babashka provides the op.
+  ;; Without a REPL the request itself signals the regular "no REPL" error.
+  ;; The capability is set when connecting, so it misses a REPL that
+  ;; switched to ClojureScript later.  That takes the REPL type.
+  (when-let* ((repl (cider-current-repl 'infer)))
+    (when (or (eq (cider-repl-type repl) 'cljs)
+              (cider-connection-has-capability-p 'cljs repl))
+      (user-error "Apropos isn't supported for ClojureScript")))
   (let* ((query (replace-regexp-in-string "[ \t]+" ".+" query))
          (response (cider-nrepl-sync-request
                     `("op" "cider/apropos"

@@ -63,6 +63,7 @@
 
 ### Bugs fixed
 
+- [#4259](https://github.com/clojure-emacs/cider/pull/4259): Make `cider-apropos` work on Babashka, and refuse it in hosted ClojureScript REPLs, where it returned Clojure vars.
 - [#4259](https://github.com/clojure-emacs/cider/pull/4259): Show the nREPL version in the REPL banner and `cider-describe-connection` for Babashka releases that run nREPL itself, where they said `babashka.nrepl nil`.
 - [#4259](https://github.com/clojure-emacs/cider/pull/4259): Stop the doc buffer from saying "Method of the protocol" for plain functions when the server doesn't have cider-nrepl.
 - [#4252](https://github.com/clojure-emacs/cider/pull/4252): Make the pretty-print menu take the key sequences of the keymap it replaced, so `C-c C-v C-f c d` pretty-prints the defun into a comment again.
