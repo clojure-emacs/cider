@@ -8,6 +8,7 @@
 
 ### New features
 
+- [#4260](https://github.com/clojure-emacs/cider/pull/4260): Show eldoc for vars and special forms when the nREPL server doesn't have cider-nrepl, using nREPL's own `lookup` op.
 - [#4256](https://github.com/clojure-emacs/cider/pull/4256): Tag the completion candidates of deprecated vars with `:company-deprecated`, so `company-mode` and `corfu` strike them through.
 - [#4255](https://github.com/clojure-emacs/cider/pull/4255): Complete the locals of the breakpoint in the debugger's expression prompts (`e`, `P`, `j`), which also resolve what is typed in the namespace of the code being debugged.
 - [#4241](https://github.com/clojure-emacs/cider/pull/4241): Add `cider-inspect-diff` (`C-c C-i =`), which shows how the values of two expressions differ in the inspector.

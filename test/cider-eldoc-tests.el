@@ -389,6 +389,73 @@ Relies on the spied `cider-eldoc-info-async' invoking its callback synchronously
     (expect (cider--eldoc-add-datomic-query-inputs-to-arglists '(("query" "&" "inputs")))
             :to-equal '(("query" "$" "?first-name")))))
 
+(describe "cider-eldoc--parse-arglists"
+  (it "splits the arglists the lookup op prints"
+    (expect (cider-eldoc--parse-arglists "([x] [x y & more])")
+            :to-equal '(("x") ("x" "y" "&" "more"))))
+
+  (it "keeps a destructuring form as one argument"
+    (expect (cider-eldoc--parse-arglists "([f {:keys [a b], :as opts} [c & ds]])")
+            :to-equal '(("f" "{:keys [a b], :as opts}" "[c & ds]"))))
+
+  (it "reads arglists that come without the surrounding list"
+    (expect (cider-eldoc--parse-arglists "[test & body]\n[]")
+            :to-equal '(("test" "&" "body") nil)))
+
+  (it "gives up on what doesn't read"
+    (expect (cider-eldoc--parse-arglists "([x") :to-be nil)
+    (expect (cider-eldoc--parse-arglists "") :to-be nil)))
+
+(describe "cider-eldoc--lookup-response"
+  (it "makes an eldoc response out of a function"
+    (let ((response (cider-eldoc--lookup-response
+                     (nrepl-dict "ns" "clojure.string" "name" "join"
+                                 "arglists-str" "([coll] [separator coll])"
+                                 "doc" "Joins." "protocol" ""))))
+      (expect (nrepl-dict-get response "eldoc") :to-equal '(("coll") ("separator" "coll")))
+      (expect (nrepl-dict-get response "type") :to-equal "function")
+      (expect (nrepl-dict-get response "ns") :to-equal "clojure.string")
+      (expect (nrepl-dict-get response "docstring") :to-equal "Joins.")))
+
+  (it "tells macros and special forms apart"
+    (expect (nrepl-dict-get (cider-eldoc--lookup-response
+                             (nrepl-dict "ns" "clojure.core" "name" "when" "macro" "true"
+                                         "arglists-str" "([test & body])"))
+                            "type")
+            :to-equal "macro")
+    (let ((response (cider-eldoc--lookup-response
+                     (nrepl-dict "ns" "clojure.core" "name" "if" "special-form" "true"
+                                 "arglists-str" ""
+                                 "forms" '(("if" "test" "then" "else?"))))))
+      (expect (nrepl-dict-get response "type") :to-equal "special-form")
+      (expect (nrepl-dict-get response "eldoc") :to-equal '(("if" "test" "then" "else?")))))
+
+  (it "prints the nested parts of a special form's signature"
+    (expect (nrepl-dict-get (cider-eldoc--lookup-response
+                             (nrepl-dict "ns" "clojure.core" "name" "let" "special-form" "true"
+                                         "forms" '(("let" ("bindings*") "exprs*"))))
+                            "eldoc")
+            :to-equal '(("let" "[bindings*]" "exprs*"))))
+
+  (it "shows a var without arguments by its docstring"
+    (expect (nrepl-dict-get (cider-eldoc--lookup-response
+                             (nrepl-dict "ns" "demo" "name" "answer" "doc" "The answer."))
+                            "type")
+            :to-equal "variable"))
+
+  (it "has nothing to show for an unknown symbol or a bare var"
+    (expect (cider-eldoc--lookup-response nil) :to-be nil)
+    (expect (cider-eldoc--lookup-response (nrepl-dict "ns" "demo" "name" "x")) :to-be nil)))
+
+(describe "cider-eldoc--use-lookup-p"
+  (it "is for servers with the lookup op and no eldoc op"
+    (spy-on 'cider-nrepl-op-supported-p :and-call-fake (lambda (op &rest _) (equal op "lookup")))
+    (expect (cider-eldoc--use-lookup-p) :to-be-truthy))
+
+  (it "leaves a server with the eldoc op alone"
+    (spy-on 'cider-nrepl-op-supported-p :and-return-value t)
+    (expect (cider-eldoc--use-lookup-p) :not :to-be-truthy)))
+
 (describe "cider-eldoc--request-async"
   (it "retires the request id and calls back once done"
     (spy-on 'cider-current-repl :and-return-value 'conn)
@@ -417,6 +484,24 @@ Relies on the spied `cider-eldoc-info-async' invoking its callback synchronously
       (cider-eldoc--request-async "xs" (lambda (r) (setq called r)))
       (expect 'nrepl--mark-id-completed :to-have-been-called-with "8")
       (expect called :to-be nil)))
+
+  (it "looks the symbol up on a server without the eldoc op"
+    (let (request result)
+      (spy-on 'cider-current-repl :and-return-value 'repl)
+      (spy-on 'cider-current-ns :and-return-value "user")
+      (spy-on 'cider-eldoc--use-lookup-p :and-return-value t)
+      (spy-on 'nrepl--mark-id-completed)
+      (spy-on 'cider-nrepl-send-request :and-call-fake
+              (lambda (req callback &rest _)
+                (setq request req)
+                (funcall callback
+                         (nrepl-dict "id" "1" "status" '("done")
+                                     "info" (nrepl-dict "ns" "clojure.core" "name" "inc"
+                                                        "arglists-str" "([x])")))))
+      (cider-eldoc--request-async "inc" (lambda (r) (setq result r)))
+      (expect (lax-plist-get request "op") :to-equal "lookup")
+      (expect (lax-plist-get request "sym") :to-equal "inc")
+      (expect (nrepl-dict-get result "eldoc") :to-equal '(("x")))))
 
   (it "calls back with nil when there is no connection"
     (spy-on 'cider-current-repl :and-return-value nil)

@@ -11,6 +11,10 @@ long as `eldoc-mode` is enabled.
 
 image::eldoc.png[Eldoc]
 
+It doesn't need `cider-nrepl`. On a server without it CIDER gets the argument
+lists from nREPL's own `lookup` op, which knows vars and special forms, but
+not Java classes and their members.
+
 == Enabling ElDoc
 
 `global-eldoc-mode` is enabled by default in Emacs, so you don't really have
