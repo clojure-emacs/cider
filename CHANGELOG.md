@@ -68,6 +68,7 @@
 - [#4155](https://github.com/clojure-emacs/cider/pull/4155): `cider-eval-defun-at-point` (`C-c C-c`/`C-M-x`) now evaluates the enclosed form when invoked inside a `comment` block, matching `cider-eval-dwim` and other Clojure editors.
 - [#4153](https://github.com/clojure-emacs/cider/pull/4153): Report the jack-in command in `cider-doctor`, right below its cider-nrepl version check, and add `cider-repl-describe-startup` and `cider-repl-help` to the REPL menu.
 - [#4149](https://github.com/clojure-emacs/cider/pull/4149): Make the nREPL message log easier to reach: add "Show nREPL messages" to the nREPL menu, reflect the logging toggle's on/off state there, and have `nrepl-show-messages` offer to enable logging when it's off instead of erroring.
+- [#4258](https://github.com/clojure-emacs/cider/pull/4258): Have `cider-who-implements` jump to the methods of a multimethod that are defined outside the project, e.g. in a library.
 
 ### Bugs fixed
 
