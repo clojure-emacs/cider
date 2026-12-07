@@ -557,7 +557,21 @@
         (setq-local nrepl-project-dir "proj")
         (setq-local cider-repl-type 'clj)
         (expect (cider--connection-info (current-buffer))
-                :to-equal "CLJ proj@localhost:4005 (Babashka 1.13.221, babashka.nrepl 0.0.6)")))))
+                :to-equal "CLJ proj@localhost:4005 (Babashka 1.13.221, babashka.nrepl 0.0.6)"))))
+
+  (describe "when connected to Basilisp"
+    (it "names the runtime and its version"
+      (with-temp-buffer
+        (setq-local nrepl-endpoint '(:host "localhost" :port 4005))
+        (setq-local nrepl-project-dir "proj")
+        (setq-local cider-repl-type 'clj)
+        (setq-local nrepl-versions
+                    (nrepl-dict "basilisp" (nrepl-dict "version-string" "0.5.1")
+                                "python" (nrepl-dict "version-string" "3.12.14")))
+        (spy-on 'cider-current-repl :and-return-value (current-buffer))
+        (spy-on 'cider--clojure-version :and-return-value nil)
+        (expect (cider--connection-info (current-buffer))
+                :to-equal "CLJ proj@localhost:4005 (Basilisp 0.5.1)")))))
 
 (describe "cider--close-connection"
   (it "removes the REPL from sesman session"

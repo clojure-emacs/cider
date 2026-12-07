@@ -310,6 +310,14 @@ splits the version into separate fields rather than a `version-string`."
               (or (nrepl-dict-get lg "major") "?")
               (or (nrepl-dict-get lg "minor") "?")))))
 
+(defun cider--basilisp-version ()
+  "Retrieve the underlying connection's Basilisp version."
+  (with-current-buffer (cider-current-repl)
+    (when nrepl-versions
+      (thread-first nrepl-versions
+                    (nrepl-dict-get "basilisp")
+                    (nrepl-dict-get "version-string")))))
+
 (defun cider-runtime ()
   "Return the runtime of the nREPL server."
   (cond
@@ -320,6 +328,7 @@ splits the version into separate fields rather than a `version-string`."
    ((cider--nbb-nrepl-version) 'nbb)
    ((cider--scittle-nrepl-version) 'scittle)
    ((cider--let-go-version) 'let-go)
+   ((cider--basilisp-version) 'basilisp)
    (t 'generic)))
 
 (defun cider-runtime-clojure-p ()

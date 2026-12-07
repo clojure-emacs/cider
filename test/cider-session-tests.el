@@ -203,7 +203,21 @@
     (spy-on 'cider--clojure-version :and-return-value "1.12.6-SCI")
     (spy-on 'cider--babashka-version :and-return-value "1.13.221")
     (expect (cider-runtime) :to-be 'babashka)
-    (expect (cider-runtime-clojure-p) :to-be nil)))
+    (expect (cider-runtime-clojure-p) :to-be nil))
+
+  (it "detects Basilisp"
+    (with-temp-buffer
+      (setq-local nrepl-versions
+                  (nrepl-dict "basilisp" (nrepl-dict "version-string" "0.5.1")
+                              "python" (nrepl-dict "version-string" "3.12.14")))
+      (spy-on 'cider-current-repl :and-return-value (current-buffer))
+      (expect (cider-runtime) :to-be 'basilisp)))
+
+  (it "calls a server it doesn't know generic"
+    (with-temp-buffer
+      (setq-local nrepl-versions (nrepl-dict))
+      (spy-on 'cider-current-repl :and-return-value (current-buffer))
+      (expect (cider-runtime) :to-be 'generic))))
 
 (provide 'cider-session-tests)
 
