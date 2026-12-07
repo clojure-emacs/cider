@@ -154,6 +154,32 @@
       (expect (length nodes) :to-equal 2)
       (expect (cider-tree-view-node-on-visit (car nodes)) :to-be-truthy)))
 
+  (it "prefers the methods the op located over the defmethod sites"
+    (spy-on 'cider-xref--defmethod-sites :and-return-value
+            (list (list :dispatch ":circle" :file "/x.clj" :line 5)))
+    (let ((nodes (cider-xref-tree--multimethod-nodes
+                  "my.ns/area" '(":circle" ":generated" ":square")
+                  (list (nrepl-dict "dispatch-value" ":circle"
+                                    "file-url" "file:///x.clj" "line" 5)
+                        (nrepl-dict "dispatch-value" ":generated")
+                        (nrepl-dict "dispatch-value" ":square"
+                                    "file-url" "jar:file:///lib.jar!/lib.clj"
+                                    "line" 9)))))
+      (expect 'cider-xref--defmethod-sites :not :to-have-been-called)
+      (expect (length nodes) :to-equal 3)
+      (expect (cider-tree-view-node-on-visit (nth 0 nodes)) :to-be-truthy)
+      (expect (cider-tree-view-node-on-visit (nth 1 nodes)) :not :to-be-truthy)
+      (expect (cider-tree-view-node-on-visit (nth 2 nodes)) :to-be-truthy)))
+
+  (it "uses the defmethod sites when the op located no method"
+    (spy-on 'cider-xref--defmethod-sites :and-return-value
+            (list (list :dispatch ":circle" :file "/x.clj" :line 5)))
+    (let ((nodes (cider-xref-tree--multimethod-nodes
+                  "my.ns/area" '(":circle")
+                  (list (nrepl-dict "dispatch-value" ":circle")))))
+      (expect (length nodes) :to-equal 1)
+      (expect (cider-tree-view-node-on-visit (car nodes)) :to-be-truthy)))
+
   (it "falls back to display-only dispatch values when no sites are found"
     (spy-on 'cider-xref--defmethod-sites :and-return-value nil)
     (let ((nodes (cider-xref-tree--multimethod-nodes

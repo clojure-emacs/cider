@@ -187,14 +187,37 @@ falls back to looking the name up via `cider-find-var'."
      :label (cider-font-lock-as-clojure dispatch)
      :on-visit (lambda () (cider-xref-tree--jump-to-file file line)))))
 
-(defun cider-xref-tree--multimethod-nodes (var dispatch-values)
+(defun cider-xref-tree--method-location (dict)
+  "Return the `file-url' of method DICT from the op, if it's a real source file."
+  (when-let* ((file (nrepl-dict-get dict "file-url")))
+    (unless (cider--tooling-file-p file)
+      file)))
+
+(defun cider-xref-tree--method-node (dict)
+  "Return a tree node for one multimethod-method DICT from the op.
+Jumps to the method's `defmethod' when the op located it, else the node is
+display-only."
+  (let ((dispatch (nrepl-dict-get dict "dispatch-value"))
+        (file (cider-xref-tree--method-location dict))
+        (line (nrepl-dict-get dict "line")))
+    (if file
+        (cider-tree-view-node-create
+         :label (cider-font-lock-as-clojure dispatch)
+         :on-visit (lambda () (cider-xref-tree--jump-to-file file line)))
+      (cider-xref-tree--leaf-node dispatch))))
+
+(defun cider-xref-tree--multimethod-nodes (var dispatch-values &optional impls)
   "Build the child nodes for multimethod VAR.
-Prefer source `(defmethod ...)' sites, so each method jumps to its own
-definition; fall back to the runtime DISPATCH-VALUES as display-only leaves when
-no sites are found (no project source, or methods added dynamically)."
-  (if-let* ((sites (cider-xref--defmethod-sites var)))
-      (mapcar #'cider-xref-tree--defmethod-node sites)
-    (mapcar #'cider-xref-tree--leaf-node dispatch-values)))
+Prefer IMPLS, the methods the op located, as those include the ones defined
+outside the project.  Without a located one (older middleware, or sources the
+REPL can't read), use the source `(defmethod ...)' sites of the project, and
+fall back to the runtime DISPATCH-VALUES as display-only leaves when no sites
+are found (no project source, or methods added dynamically)."
+  (if (seq-some #'cider-xref-tree--method-location impls)
+      (mapcar #'cider-xref-tree--method-node impls)
+    (if-let* ((sites (cider-xref--defmethod-sites var)))
+        (mapcar #'cider-xref-tree--defmethod-node sites)
+      (mapcar #'cider-xref-tree--leaf-node dispatch-values))))
 
 (defun cider-xref-tree--implements-op-plan (var)
   "Build an implementations plan for VAR via the `cider/who-implements' op."
@@ -213,7 +236,9 @@ no sites are found (no project source, or methods added dynamically)."
              :title (format "Methods of %s" var)
              :empty-noun "dispatch values"
              :nodes (cider-xref-tree--multimethod-nodes
-                     var (nrepl-dict-get result "dispatch-values"))))
+                     var
+                     (nrepl-dict-get result "dispatch-values")
+                     (nrepl-dict-get result "impls"))))
       (_ (list :kind "other")))))
 
 (defun cider-xref-tree--implements-eval-plan (var)

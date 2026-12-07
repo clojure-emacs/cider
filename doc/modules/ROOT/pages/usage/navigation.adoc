@@ -130,8 +130,9 @@ protocol and it lists the types that implement it; point it at a multimethod and
 it lists its methods, all on the same expandable tree. With a recent enough
 `cider-nrepl` it covers inline `defrecord`/`deftype` implementers too and jumps
 straight to each implementation's source. For a multimethod, each method jumps to
-its `defmethod` - found by searching the project's source, since the method
-functions themselves carry no source metadata at runtime.
+its `defmethod`, including the ones that libraries define. Older versions of
+`cider-nrepl` don't locate the methods, and then CIDER searches the project's
+source for them.
 
 [NOTE]
 ====
@@ -139,7 +140,8 @@ When the `cider/who-implements` middleware op isn't available, the command falls
 back to a client-side approximation: it sees only the types registered via
 `extend`/`extend-type`/`extend-protocol` (not inline `defrecord`/`deftype`
 implementers, which implement the protocol's generated interface rather than
-extending it). The multimethod side works either way, as it's source-driven.
+extending it). The multimethod side still works, for the methods defined in the
+project's source.
 Only loaded Clojure-on-the-JVM code is visible.
 ====
 
