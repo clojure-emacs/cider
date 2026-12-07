@@ -50,6 +50,33 @@ In short: the closer a runtime is to Clojure - and the more of `cider-nrepl` it
 can run - the more of CIDER you get. When you invoke a command a runtime can't
 support, CIDER aims to tell you so rather than fail obscurely.
 
+== What works without cider-nrepl
+
+Some of the `cider-nrepl`-powered features have a plainer stand-in that needs
+nothing but evaluation. When the server lacks the op behind one of them, CIDER
+evaluates a bit of Clojure of its own to get the answer:
+
+* xref:config/syntax_highlighting.adoc[dynamic syntax highlighting] and dynamic indentation
+* macroexpansion (`cider-macroexpand-1`, `cider-macroexpand-all`)
+* undefining vars (`cider-undef`, `cider-undef-all`)
+* the namespace browser (`cider-browse-ns`, `cider-browse-ns-all`)
+* completion of namespace names in the prompts that read one
+
+That code sticks to what the Clojure dialects have in common. It's known to
+work with plain Clojure nREPL servers, nbb, Basilisp and let-go. If a runtime
+can't evaluate it, CIDER stops trying for that connection and reports the
+command as needing `cider-nrepl`, as it did before.
+
+The results are plainer than what `cider-nrepl` gives you. A macroexpansion
+shows every symbol the way the expander left it, whatever
+`cider-macroexpansion-display-namespaces` says, and it's only pretty-printed
+when the runtime has `clojure.pprint`. Undefining everything in a namespace
+removes its vars and aliases, but not what it refers to.
+
+NOTE: A ClojureScript REPL that's hosted by a Clojure nREPL server (shadow-cljs,
+figwheel) gets none of this without `cider-nrepl`: the code would be evaluated
+in Clojure there.
+
 == Supported runtimes
 
 CIDER has dedicated support and documentation for the following Clojure-like runtimes:

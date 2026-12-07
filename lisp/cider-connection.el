@@ -212,6 +212,7 @@ message in the REPL area."
                              :on-stderr #'cider-emit-interactive-eval-err-output)))
 
 (defvar cider-mode)
+(defvar cider--failed-eval-fallbacks) ; defined in cider-eval-fallbacks.el
 (declare-function cider-mode "cider-mode")
 (defun cider-enable-on-existing-clojure-buffers ()
   "Enable CIDER's minor mode on existing Clojure buffers.
@@ -317,6 +318,8 @@ buffer."
        (when cider-auto-mode
          (cider-enable-on-existing-clojure-buffers))
 
+       ;; A REPL buffer that's reused for a new connection gets a fresh start.
+       (setq cider--failed-eval-fallbacks nil)
        (cider-repl--init-state-fallback)
 
        (run-hooks 'cider-connected-hook)))))

@@ -38,6 +38,7 @@
 (require 'cider-common)
 (require 'cider-util)
 (require 'nrepl-client)
+(require 'cider-eval-fallbacks)
 
 (declare-function cider--render-stacktrace-causes "cider-eval")
 (declare-function cider-make-eval-handler "cider-eval")
@@ -237,6 +238,22 @@ Skip check if repl is active if SKIP-ENSURE is non nil."
           (and (not (equal op legacy))
                (nrepl-op-supported-p legacy conn))))))
 
+(defun cider-nrepl-op-available-p (op &optional connection)
+  "Check whether OP can be requested from CONNECTION.
+That's the case when the server supports it, as with
+`cider-nrepl-op-supported-p', or when CIDER can stand in for it with an
+evaluation (see `cider-eval-fallback-p').  Use it to guard a request whose
+response is all that matters, and `cider-nrepl-op-supported-p' when the
+middleware itself has to be there."
+  (or (cider-nrepl-op-supported-p op connection 'skip-ensure)
+      (when-let* ((conn (or connection (cider-current-repl 'infer))))
+        (cider-eval-fallback-p op conn))))
+
+(defun cider--op-unsupported-error (op)
+  "Signal the `user-error' saying that the nREPL OP isn't supported."
+  (user-error "`%s' requires the nREPL op \"%s\" (provided by cider-nrepl)"
+              (or this-command "This request") op))
+
 (defun cider-ensure-op-supported (op &optional connection)
   "Check for support of middleware op OP for CONNECTION.
 Signal an error if it is not supported."
@@ -270,8 +287,7 @@ clear message no matter which command sent it."
                (not cider--skip-op-ensure)
                (string-search "/" op)
                (not (cider-nrepl-op-supported-p op connection 'skip-ensure)))
-      (user-error "`%s' requires the nREPL op \"%s\" (provided by cider-nrepl)"
-                  (or this-command "This request") op))))
+      (cider--op-unsupported-error op))))
 
 (defun cider--resolve-op-in-request (request connection)
   "Resolve the op in REQUEST to a name supported by CONNECTION.
@@ -293,8 +309,10 @@ If CONNECTION is provided dispatch to that connection instead of
 the current connection.  Return the id of the sent message.
 If TOOLING is truthy then the tooling session is used."
   (let ((conn (or connection (cider-current-repl 'infer 'ensure))))
-    (nrepl-send-request (cider--resolve-op-in-request request conn)
-                        callback conn tooling)))
+    (if-let* ((code (cider--eval-fallback-code request conn)))
+        (cider--eval-fallback-send-request request code callback conn)
+      (nrepl-send-request (cider--resolve-op-in-request request conn)
+                          callback conn tooling))))
 
 (cl-defun cider-nrepl-sync-request (request &key connection abort-on-input callback)
   "Send REQUEST to the nREPL server synchronously using CONNECTION.
@@ -308,10 +326,13 @@ if CALLBACK is non-nil, it will additionally be called on all received messages.
 This is the keyword-argument form; `cider-nrepl-send-sync-request' is the
 legacy positional shim retained for backward compatibility."
   (let* ((conn (or connection (cider-current-repl 'infer 'ensure)))
-         (response (nrepl-sync-request (cider--resolve-op-in-request request conn)
-                                       conn
-                                       :abort-on-input abort-on-input
-                                       :callback callback)))
+         (fallback-code (cider--eval-fallback-code request conn))
+         (response (if fallback-code
+                       (cider--eval-fallback-sync-request request fallback-code conn)
+                     (nrepl-sync-request (cider--resolve-op-in-request request conn)
+                                         conn
+                                         :abort-on-input abort-on-input
+                                         :callback callback))))
     ;; Handle cider-nrepl middleware's pp-stacktrace in sync responses.
     (when response
       (nrepl-dbind-response response (ex err pp-stacktrace status)
@@ -776,6 +797,16 @@ last one being the out-of-sync case where the namespace is loaded but stale."
        (not (string-empty-p operator))
        (not (string-match-p "\\`[][:\"(){}0-9]" operator))))
 
+(declare-function cider-resolve-var "cider-resolve")
+
+(defun cider--cached-macro-p (sym)
+  "Return non-nil if the namespace cache knows SYM as a macro.
+The cache gets a say because the lookup op of some nREPL servers (nbb,
+Basilisp, let-go) doesn't tell macros from other vars."
+  (when-let* ((ns (cider-current-ns 'no-default)))
+    (and (fboundp 'cider-resolve-var)
+         (nrepl-dict-get (ignore-errors (cider-resolve-var ns sym)) "macro"))))
+
 (defun cider-ensure-macro (operator)
   "Signal a helpful `user-error' unless OPERATOR names a resolvable macro.
 This turns the silent \"nothing happens\" case (e.g. the namespace hasn't
@@ -785,7 +816,8 @@ symbol from a special form or an ordinary (non-macro) var.
 A nil or non-symbol OPERATOR (a literal, reader syntax like \\=`::kw\\=` or
 \\=`#(...)\\=`, and so on) passes the check: expanding it is a no-op on the
 runtime side, but the reader may still normalize the form usefully."
-  (when (cider--symbol-operator-p operator)
+  (when (and (cider--symbol-operator-p operator)
+             (not (cider--cached-macro-p operator)))
     (let ((info (cider-var-info operator)))
       (cond
        ((null info)

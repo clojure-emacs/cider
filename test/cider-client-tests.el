@@ -165,6 +165,12 @@
     (expect (cider-resolution-failure-message "x") :to-match "haven't evaluated yet")))
 
 (describe "cider-ensure-macro"
+  (it "passes for a macro the namespace cache knows, whatever the lookup says"
+    (spy-on 'cider-current-ns :and-return-value "user")
+    (spy-on 'cider-resolve-var :and-return-value (nrepl-dict "macro" "true"))
+    (spy-on 'cider-var-info :and-return-value (nrepl-dict "name" "my-when"))
+    (expect (cider-ensure-macro "my-when") :not :to-throw)
+    (expect 'cider-resolve-var :to-have-been-called-with "user" "my-when"))
   (it "passes for a resolvable macro"
     (spy-on 'cider-var-info :and-return-value (nrepl-dict "macro" "true"))
     (expect (cider-ensure-macro "when") :not :to-throw))
@@ -736,3 +742,204 @@
       ;; `exit-minibuffer' errors outside a minibuffer; the flag is set first
       (ignore-errors (cider-need-input-send-eof))
       (expect cider-need-input--eof :to-be t))))
+
+(describe "eval fallbacks"
+  :var (repl)
+  (before-each
+    (setq repl (generate-new-buffer " *fallback repl*"))
+    (cider-register-eval-fallback
+     "test/op" (lambda (request)
+                 (format "(dict [(q \"echo\") (q %S)])" (cider-plist-get request "x"))))
+    (cider-register-eval-fallback "test/input-op" (lambda (_request) "(dict [])")
+                                  :in-ns t :fails-on-input t)
+    (spy-on 'cider-nrepl-op-supported-p :and-return-value nil))
+  (after-each
+    (remhash "test/op" cider--eval-fallbacks)
+    (remhash "test/input-op" cider--eval-fallbacks)
+    (kill-buffer repl))
+
+  (describe "cider--eval-fallback-code"
+    (it "wraps the code of the op's fallback in the prelude"
+      (let ((code (cider--eval-fallback-code '("op" "test/op" "x" "1") repl)))
+        (expect code :to-match (regexp-quote "(dict [(q \"echo\") (q \"1\")])"))
+        (expect code :to-match "\\`(let \\[q ")))
+
+    (it "is nil when the server supports the op"
+      (spy-on 'cider-nrepl-op-supported-p :and-return-value t)
+      (expect (cider--eval-fallback-code '("op" "test/op") repl) :to-be nil))
+
+    (it "is nil for an op without a fallback"
+      (expect (cider--eval-fallback-code '("op" "test/other") repl) :to-be nil))
+
+    (it "is nil once the fallback has failed on the connection"
+      (with-current-buffer repl
+        (setq-local cider--failed-eval-fallbacks '("test/op")))
+      (expect (cider--eval-fallback-code '("op" "test/op") repl) :to-be nil))
+
+    (it "is nil for a connection that's gone"
+      (let ((dead (generate-new-buffer " *dead repl*")))
+        (kill-buffer dead)
+        (expect (cider--eval-fallback-code '("op" "test/op") dead) :to-be nil)))
+
+    (it "is nil for a ClojureScript REPL hosted by a Clojure server"
+      (with-current-buffer repl
+        (setq-local cider-repl-type 'cljs))
+      (spy-on 'cider-runtime :and-return-value 'clojure)
+      (expect (cider--eval-fallback-code '("op" "test/op") repl) :to-be nil)
+      (spy-on 'cider-runtime :and-return-value 'nbb)
+      (expect (cider--eval-fallback-code '("op" "test/op") repl) :to-be-truthy)))
+
+  (describe "cider-nrepl-op-available-p"
+    (it "is non-nil for an op the server has, or that has a fallback"
+      (expect (cider-nrepl-op-available-p "test/op" repl) :to-be-truthy)
+      (expect (cider-nrepl-op-available-p "test/other" repl) :to-be nil)
+      (spy-on 'cider-nrepl-op-supported-p :and-return-value t)
+      (expect (cider-nrepl-op-available-p "test/other" repl) :to-be-truthy)))
+
+  (describe "cider--eval-fallback-response"
+    (it "gives up on the fallback when the evaluation fails or returns junk"
+      (dolist (response (list (nrepl-dict "status" '("eval-error"))
+                              (nrepl-dict "status" '("error" "done"))
+                              (nrepl-dict "ex" "class java.lang.Exception")
+                              (nrepl-dict "value" "42")
+                              (nrepl-dict "value" "(unbalanced")))
+        (with-current-buffer repl
+          (setq-local cider--failed-eval-fallbacks nil))
+        (expect (cider--eval-fallback-response "test/op" repl response) :to-be nil)
+        (expect (buffer-local-value 'cider--failed-eval-fallbacks repl)
+                :to-equal '("test/op"))))
+
+    (it "leaves the fallback alone on the responses that say nothing about it"
+      (expect (cider--eval-fallback-response "test/op" repl (nrepl-dict "status" '("done")))
+              :to-be nil)
+      (expect (cider--eval-fallback-response "test/op" repl (nrepl-dict "out" "noise"))
+              :to-be nil)
+      (expect (buffer-local-value 'cider--failed-eval-fallbacks repl) :to-be nil))
+
+    (it "doesn't give up on a fallback that fails on its input"
+      (expect (cider--eval-fallback-response "test/input-op" repl
+                                             (nrepl-dict "status" '("eval-error")))
+              :to-be nil)
+      (expect (buffer-local-value 'cider--failed-eval-fallbacks repl) :to-be nil)))
+
+  (describe "cider-nrepl-sync-request"
+    (it "answers with the dict the fallback's code evaluates to"
+      (spy-on 'nrepl-sync-request:eval :and-return-value
+              (nrepl-dict "value" (prin1-to-string "(dict \"echo\" \"1\")")
+                          "status" '("done")))
+      (let ((response (cider-nrepl-sync-request '("op" "test/op" "x" "1" "ns" "user")
+                                                :connection repl)))
+        (expect (nrepl-dict-get response "echo") :to-equal "1")
+        (expect (nrepl-dict-get response "status") :to-equal '("done"))
+        ;; evaluated in the tooling session, in its default namespace
+        (expect (cddr (spy-calls-args-for 'nrepl-sync-request:eval 0))
+                :to-equal '(nil tooling))))
+
+    (it "evaluates in the request's namespace for a fallback that asks for it"
+      (spy-on 'nrepl-sync-request:eval :and-return-value
+              (nrepl-dict "value" (prin1-to-string "(dict)")))
+      (cider-nrepl-sync-request '("op" "test/input-op" "ns" "demo.core") :connection repl)
+      (expect (cddr (spy-calls-args-for 'nrepl-sync-request:eval 0))
+              :to-equal '("demo.core" tooling)))
+
+    (it "reports the error of a fallback that fails on its input"
+      (spy-on 'nrepl-sync-request:eval :and-return-value
+              (nrepl-dict "err" "Syntax error macroexpanding let\n"
+                          "status" '("eval-error" "done")))
+      (expect (cider-nrepl-sync-request '("op" "test/input-op") :connection repl)
+              :to-throw 'user-error '("Syntax error macroexpanding let"))
+      (expect (buffer-local-value 'cider--failed-eval-fallbacks repl) :to-be nil))
+
+    (it "keeps the status the fallback reports"
+      (spy-on 'nrepl-sync-request:eval :and-return-value
+              (nrepl-dict "value" (prin1-to-string "(dict \"status\" (\"some-error\"))")))
+      (expect (nrepl-dict-get (cider-nrepl-sync-request '("op" "test/op") :connection repl)
+                              "status")
+              :to-equal '("some-error" "done")))
+
+    (it "gives up on a fallback that fails, and reports the op as unsupported"
+      (spy-on 'nrepl-sync-request:eval :and-return-value
+              (nrepl-dict "err" "boom" "status" '("eval-error" "done")))
+      (expect (cider-nrepl-sync-request '("op" "test/op") :connection repl)
+              :to-throw 'user-error)
+      (expect (buffer-local-value 'cider--failed-eval-fallbacks repl)
+              :to-equal '("test/op")))
+
+    (it "doesn't blame the fallback for a namespace that isn't loaded"
+      (spy-on 'nrepl-sync-request:eval :and-return-value
+              (nrepl-dict "status" '("namespace-not-found" "error" "done")))
+      (expect (cider-nrepl-sync-request '("op" "test/op" "ns" "nope") :connection repl)
+              :to-throw 'user-error)
+      (expect (buffer-local-value 'cider--failed-eval-fallbacks repl) :to-be nil))
+
+    (it "doesn't give up on a fallback that fails on its input"
+      (expect (cider--eval-fallback-response "test/input-op" repl
+                                             (nrepl-dict "status" '("eval-error")))
+              :to-be nil)
+      (expect (buffer-local-value 'cider--failed-eval-fallbacks repl) :to-be nil)))
+
+  (describe "cider-nrepl-send-request"
+    (it "passes the callback the fallback's dict, then the final status"
+      (let (handler responses)
+        (spy-on 'nrepl-send-eval-request :and-call-fake
+                (lambda (_code callback &rest _) (setq handler callback) "7"))
+        (cider-nrepl-send-request '("op" "test/op" "x" "1")
+                                  (lambda (response) (push response responses))
+                                  repl)
+        (funcall handler (nrepl-dict "id" "7" "value" (prin1-to-string "(dict \"echo\" \"1\")")))
+        (funcall handler (nrepl-dict "id" "7" "status" '("done")))
+        (expect (nrepl-dict-get (cadr responses) "echo") :to-equal "1")
+        (expect (nrepl-dict-get (cadr responses) "id") :to-equal "7")
+        (expect (nrepl-dict-get (car responses) "status") :to-equal '("done"))))
+
+    (it "keeps the final status that comes along with the value"
+      (let (handler responses)
+        (spy-on 'nrepl-send-eval-request :and-call-fake
+                (lambda (_code callback &rest _) (setq handler callback) "7"))
+        (cider-nrepl-send-request '("op" "test/op" "x" "1")
+                                  (lambda (response) (push response responses))
+                                  repl)
+        (funcall handler (nrepl-dict "id" "7" "status" '("done")
+                                     "value" (prin1-to-string "(dict \"echo\" \"1\")")))
+        (expect (length responses) :to-equal 1)
+        (expect (nrepl-dict-get (car responses) "echo") :to-equal "1")
+        (expect (nrepl-dict-get (car responses) "status") :to-equal '("done"))))))
+
+(describe "the eval fallbacks' code"
+  (it "expands with the expander the request asks for"
+    (expect (cider--eval-fallback:macroexpand '("expander" "macroexpand" "code" "(a)"))
+            :to-match (regexp-quote "expand macroexpand]"))
+    (expect (cider--eval-fallback:macroexpand '("expander" "macroexpand-all" "code" "(a)"))
+            :to-match (regexp-quote "expand (resolve 'clojure.walk/macroexpand-all)]")))
+
+  (it "asks for the state of the namespaces the request names"
+    (let ((code (cider--eval-fallback:get-state
+                 '("namespaces" ("user" "demo.core") "core-ns" "cljs.core"))))
+      (expect code :to-match (regexp-quote "(keep (comp find-ns symbol) [\"user\" \"demo.core\"])"))
+      (expect code :to-match (regexp-quote "(if true (assoc nss core-name core)"))
+      (expect code :to-match
+              (regexp-quote "(if (core? n) \"cljs.core\" (ns-name n))")))
+    (expect (cider--eval-fallback:get-state '("namespaces" ("user") "core-ns" "clojure.core"
+                                              "skip-core" t))
+            :to-match (regexp-quote "(if false (assoc nss core-name core)")))
+
+  (it "undefines a qualified symbol in the namespace it names"
+    (let ((code (cider--eval-fallback:undef '("ns" "demo.core" "sym" "str/join"))))
+      (expect code :to-match
+              (regexp-quote "target (when n (or (get (ns-aliases n) 'str) (find-ns 'str)))"))
+      (expect code :to-match (regexp-quote "(ns-unmap target 'join)"))
+      (expect code :to-match (regexp-quote "(q \"str/join\")")))
+    (let ((code (cider--eval-fallback:undef '("ns" "demo.core" "sym" "/"))))
+      (expect code :to-match (regexp-quote "target n"))
+      (expect code :to-match (regexp-quote "(ns-unmap target '/)"))))
+
+  (it "lists the private vars when the request has a var query"
+    (expect (cider--eval-fallback:ns-vars-with-meta '("ns" "demo.core"))
+            :to-match "vars (if false")
+    (expect (cider--eval-fallback:ns-vars-with-meta
+             (list "ns" "demo.core" "var-query" (nrepl-dict "private?" "t")))
+            :to-match "vars (if true"))
+
+  (it "passes the namespaces to leave out of the list as regexps"
+    (expect (cider--eval-fallback:ns-list '("exclude-regexps" ("^cider\\." "^nrepl")))
+            :to-match (regexp-quote "excluded [\"^cider\\\\.\" \"^nrepl\"]"))))
