@@ -1114,10 +1114,13 @@ in which case we'll fall back to the resource name."
     (error "No ns provided"))
   (let ((response (cider-nrepl-sync-request `("op" "cider/ns-path"
                                                    "ns" ,ns))))
+    ;; Babashka answers with empty strings for a namespace it can't place.
     (nrepl-dbind-response response (path url)
-      (if (and favor-url url)
-          url
-        path))))
+      (let ((path (and path (not (string-empty-p path)) path))
+            (url (and url (not (string-empty-p url)) url)))
+        (if (and favor-url url)
+            url
+          path)))))
 
 (defun cider-sync-request:ns-vars-with-meta (ns)
   "Get a map of the vars in NS to its metadata information."
