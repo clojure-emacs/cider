@@ -933,6 +933,14 @@
       (expect code :to-match (regexp-quote "target n"))
       (expect code :to-match (regexp-quote "(ns-unmap target '/)"))))
 
+  (it "locates a namespace by the file of its vars, skipping REPL placeholders"
+    (let ((code (cider--eval-fallback:ns-path '("ns" "demo.core"))))
+      (expect code :to-match (regexp-quote "n (find-ns 'demo.core)"))
+      (expect code :to-match (regexp-quote "(not= f \"NO_SOURCE_PATH\")"))
+      (expect code :to-match (regexp-quote "(re-find #\"^[^<*]\" f)"))
+      ;; the classpath lookup is optional, as only some runtimes have it
+      (expect code :to-match (regexp-quote "(resolve 'clojure.java.io/resource)"))))
+
   (it "lists the private vars when the request has a var query"
     (expect (cider--eval-fallback:ns-vars-with-meta '("ns" "demo.core"))
             :to-match "vars (if false")
