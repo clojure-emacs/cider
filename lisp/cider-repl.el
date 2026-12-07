@@ -387,13 +387,13 @@ rather than dumped into the REPL transcript."
 (defun cider-repl--babashka-banner ()
   "Generate the welcome REPL buffer banner for Babashka."
   (format ";; Connected to nREPL server - nrepl://%s:%s
-;; CIDER %s, babashka.nrepl %s
+;; CIDER %s, %s
 ;; Babashka %s
 "
           (plist-get nrepl-endpoint :host)
           (plist-get nrepl-endpoint :port)
           (cider--version)
-          (cider--babashka-nrepl-version)
+          (cider--babashka-nrepl-description)
           (cider--babashka-version)))
 
 (defun cider-repl--basic-banner ()
