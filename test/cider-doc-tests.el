@@ -114,6 +114,15 @@
               :to-be-truthy)
       (expect (button-at (- (point) 2)) :to-be-truthy)))
 
+  (it "ignores the empty protocol nREPL's lookup op sends for a plain function"
+    (with-temp-buffer
+      (cider-docview-render-info
+       (current-buffer)
+       (nrepl-dict "ns" "demo.core" "name" "pub"
+                   "arglists-str" "([x y])" "protocol" "")
+       :compact)
+      (expect (buffer-string) :not :to-match "protocol")))
+
   (it "says nothing about either for a plain var"
     (with-temp-buffer
       (cider-docview-render-info
