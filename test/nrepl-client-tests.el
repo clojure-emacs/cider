@@ -433,6 +433,24 @@
         (dotimes (n 5) (mark (number-to-string n)))
         (expect (hash-table-count nrepl-completed-requests) :to-equal 5)))))
 
+(describe "nrepl-server-mock-filter"
+  (it "answers every request that arrives in one chunk"
+    ;; The mock used to answer the first one only, and a request sent without
+    ;; waiting for the previous response then never got its reply.
+    (load (expand-file-name "test/nrepl-server-mock.el") nil 'nomessage)
+    (let (responses)
+      (spy-on 'process-send-string :and-call-fake
+              (lambda (_proc string)
+                (push (queue-dequeue (cdr (nrepl-bdecode string))) responses)))
+      ;; the logger is only set up when the mock runs as a server
+      (cl-letf (((symbol-function 'mock/log!) #'ignore))
+        (nrepl-server-mock-filter
+         'proc
+         (concat (nrepl-bencode '(dict "op" "eval" "id" "1" "session" "s" "code" "1"))
+                 (nrepl-bencode '(dict "op" "close" "id" "2" "session" "s")))))
+      (expect (mapcar (lambda (response) (nrepl-dict-get response "id")) responses)
+              :to-equal '("2" "1")))))
+
 (describe "nrepl-client-lifecycle"
   (it "start and stop nrepl client process"
 
