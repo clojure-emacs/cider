@@ -620,8 +620,14 @@ itself is present."
 ;;; Interrupt evaluation
 
 (defun cider-interrupt-handler (buffer)
-  "Create an interrupt response handler for BUFFER."
-  (cider-make-eval-handler :buffer buffer))
+  "Create an interrupt response handler for BUFFER.
+It says so when the server turns out to have no interrupt op, as the
+evaluation keeps running then."
+  (let ((handler (cider-make-eval-handler :buffer buffer)))
+    (lambda (response)
+      (when (member "unknown-op" (nrepl-dict-get response "status"))
+        (message "This nREPL server can't interrupt evaluations"))
+      (funcall handler response))))
 
 (defun cider-interrupt-repl (repl)
   "Interrupt any pending evaluations in REPL."

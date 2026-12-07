@@ -561,6 +561,18 @@
           ;; every interrupt is dispatched on REPL
           (expect (mapcar (lambda (c) (nth 2 c)) calls) :to-equal (list repl repl)))))))
 
+(describe "cider-interrupt-handler"
+  (it "says so when the server has no interrupt op"
+    (spy-on 'message)
+    (spy-on 'nrepl--mark-id-completed)
+    (with-temp-buffer
+      (funcall (cider-interrupt-handler (current-buffer))
+               (nrepl-dict "id" "7" "status" '("error" "unknown-op" "done"))))
+    (expect 'message :to-have-been-called-with
+            "This nREPL server can't interrupt evaluations")
+    ;; the request still has to be retired, or the next interrupt targets it
+    (expect 'nrepl--mark-id-completed :to-have-been-called-with "7")))
+
 (describe "cider-interrupt"
   (it "interrupts every REPL evaluations are dispatched to (both in a cljc buffer)"
     (let ((clj-repl (generate-new-buffer " *clj-repl*"))
