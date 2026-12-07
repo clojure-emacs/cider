@@ -349,9 +349,9 @@ about this buffer (like variable `cider-repl-type')."
                      ;; Babashka reports a Clojure version too, so
                      ;; checking Clojure first misdetects it (#4209).
                      ((cider--babashka-version)
-                      (format " (Babashka %s, babashka.nrepl %s)"
+                      (format " (Babashka %s, %s)"
                               (cider--babashka-version)
-                              (cider--babashka-nrepl-version)))
+                              (cider--babashka-nrepl-description)))
                      ((cider--clojure-version)
                       (format " (Java %s, Clojure %s, nREPL %s)"
                               (cider--java-version)

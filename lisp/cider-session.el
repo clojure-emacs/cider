@@ -276,6 +276,14 @@ PROC-BUFFER is either server or client buffer, defaults to current buffer."
     (when nrepl-versions
       (nrepl-dict-get nrepl-versions "babashka.nrepl"))))
 
+(defun cider--babashka-nrepl-description ()
+  "Describe the nREPL server of the underlying Babashka connection.
+Babashka used to ship its own server, babashka.nrepl, and reports the
+version of nREPL itself since it switched to that."
+  (if-let* ((version (cider--babashka-nrepl-version)))
+      (format "babashka.nrepl %s" version)
+    (format "nREPL %s" (cider--nrepl-version))))
+
 (defun cider--nbb-nrepl-version ()
   "Retrieve the underlying connection's nbb version.
 

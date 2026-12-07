@@ -141,6 +141,17 @@
 ;; Babashka 1.13.221
 "))
 
+  (it "names nREPL itself for a Babashka that no longer ships babashka.nrepl"
+    (spy-on 'cider--clojure-version :and-return-value "1.12.7-SCI")
+    (spy-on 'cider--babashka-version :and-return-value "1.13.230")
+    (spy-on 'cider--babashka-nrepl-version :and-return-value nil)
+    (spy-on 'cider--nrepl-version :and-return-value "1.8.0")
+    (expect (cider-repl--banner) :to-equal
+            ";; Connected to nREPL server - nrepl://localhost:12345
+;; CIDER 2.0.0, nREPL 1.8.0
+;; Babashka 1.13.230
+"))
+
   (it "falls back to the basic banner without any version info"
     (spy-on 'cider--clojure-version :and-return-value nil)
     (spy-on 'cider--babashka-version :and-return-value nil)
