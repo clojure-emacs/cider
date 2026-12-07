@@ -61,26 +61,30 @@ Minimal implementation, just enough for fulfilling clients' testing
 requirements.  Dispatches on the request's `op' via
 `nrepl-server-mock--response'."
   ;; (mock/log! ":mock.filter/output %s :msg %s" proc output)
+  ;; A client that doesn't wait for a response before its next request can
+  ;; have several of them arrive together, so answer every message in OUTPUT.
   (condition-case error-details
-      (let* ((msg (queue-dequeue (cdr (nrepl-bdecode output))))
-             (_ (mock/log! ":mock.filter/msg :in %S" msg))
-             ;; Message id and session are needed for all request
-             ;; messages and responses. Get them once here.
-             (msg-id (nrepl-dict-get msg "id"))
-             (msg-session (nrepl-dict-get msg "session"))
-             (op (nrepl-dict-get msg "op"))
-             (response (nrepl-server-mock--response op msg msg-id msg-session)))
+      (let ((messages (cdr (nrepl-bdecode output))))
+        (while (not (queue-empty messages))
+          (let* ((msg (queue-dequeue messages))
+                 (_ (mock/log! ":mock.filter/msg :in %S" msg))
+                 ;; Message id and session are needed for all request
+                 ;; messages and responses. Get them once here.
+                 (msg-id (nrepl-dict-get msg "id"))
+                 (msg-session (nrepl-dict-get msg "session"))
+                 (op (nrepl-dict-get msg "op"))
+                 (response (nrepl-server-mock--response op msg msg-id msg-session)))
 
-        (mock/log! ":mock.filter/msg :out %S" response)
-        (if (not response)
-            (progn
-              (mock/log! ":mock.filter/unsupported-msg :in %s :msg %s"
-                         output msg)
-              (error ":mock.filter/unsupported-msg %s" output))
+            (mock/log! ":mock.filter/msg :out %S" response)
+            (if (not response)
+                (progn
+                  (mock/log! ":mock.filter/unsupported-msg :in %s :msg %s"
+                             output msg)
+                  (error ":mock.filter/unsupported-msg %s" output))
 
-          (progn
-            (mock/log! ":mock.filter/response-sending... %s" response)
-            (process-send-string proc (nrepl-bencode response)))))
+              (progn
+                (mock/log! ":mock.filter/response-sending... %s" response)
+                (process-send-string proc (nrepl-bencode response)))))))
 
     (error
      (mock/log! ":mock.filter/fatal-error %s" error-details)
