@@ -62,6 +62,7 @@
 
 ### Bugs fixed
 
+- [#4259](https://github.com/clojure-emacs/cider/pull/4259): Stop the doc buffer from saying "Method of the protocol" for plain functions when the server doesn't have cider-nrepl.
 - [#4252](https://github.com/clojure-emacs/cider/pull/4252): Make the pretty-print menu take the key sequences of the keymap it replaced, so `C-c C-v C-f c d` pretty-prints the defun into a comment again.
 - [#4253](https://github.com/clojure-emacs/cider/pull/4253): Fix the first jack-in of an Emacs session naming its server buffer `*nrepl-server %s*`.
 - [#4247](https://github.com/clojure-emacs/cider/pull/4247): Fix `cider-toggle-trace-ns` tracing the namespace the REPL is in instead of the namespace of the buffer it is called from.

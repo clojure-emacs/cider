@@ -699,8 +699,10 @@ Use a COMPACT format if specified, and FOR-TOOLTIP if specified."
          (depr    (nrepl-dict-get info "deprecated"))
          (macro   (nrepl-dict-get info "macro"))
          (special (nrepl-dict-get info "special-form"))
+         ;; nREPL's lookup op sends an empty string for a plain function.
          (protocol (when-let* ((protocol (nrepl-dict-get info "protocol")))
-                     (string-remove-prefix "#'" protocol)))
+                     (unless (string-empty-p protocol)
+                       (string-remove-prefix "#'" protocol))))
          (modifiers (cider-docview--format-modifiers
                      (nrepl-dict-get info "modifiers")
                      (nrepl-dict-get info "annotated-arglists")))
