@@ -35,6 +35,7 @@
 
 ### Changes
 
+- [#4262](https://github.com/clojure-emacs/cider/pull/4262): Have `cider-doctor` list the features that work without their cider-nrepl op apart from the ones that are unavailable, each with what it loses, and report a server without cider-nrepl as a warning instead of an error.
 - [#4259](https://github.com/clojure-emacs/cider/pull/4259): Recognize Basilisp nREPL servers as a runtime of their own and name it in `cider-describe-connection`.
 - [#4250](https://github.com/clojure-emacs/cider/pull/4250): Name the buffer, the number of buffers or the project in the yes/no questions about reusing dead REPL buffers and loading all the namespaces of a project.
 - [#4249](https://github.com/clojure-emacs/cider/pull/4249): Give the namespace, buffer and command prompts a completion category (`cider-namespace`, `buffer`, `command`), so Marginalia, Embark and `completion-category-overrides` can tell what is being picked.

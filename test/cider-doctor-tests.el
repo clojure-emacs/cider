@@ -145,10 +145,10 @@
             :to-equal "Clojure 1.13.0-alpha6")))
 
 (describe "cider-doctor--check-middleware"
-  (it "errors when no cider-nrepl version is reported"
+  (it "warns when no cider-nrepl version is reported"
     (spy-on 'cider-current-repl :and-return-value nil)
     (spy-on 'nrepl-aux-info :and-return-value nil)
-    (expect (plist-get (cider-doctor--check-middleware) :status) :to-be 'error))
+    (expect (plist-get (cider-doctor--check-middleware) :status) :to-be 'warn))
 
   (it "is ok on a compatible middleware version"
     (spy-on 'cider-current-repl :and-return-value nil)
@@ -183,15 +183,68 @@
   (it "is ok when every probed op is supported"
     (spy-on 'cider-current-repl :and-return-value nil)
     (spy-on 'cider-nrepl-op-supported-p :and-return-value t)
-    (expect (plist-get (cider-doctor--check-ops) :status) :to-be 'ok))
+    (expect (plist-get (car (cider-doctor--check-ops)) :status) :to-be 'ok))
 
   (it "warns and names the feature when an op is missing"
     (spy-on 'cider-current-repl :and-return-value nil)
     (spy-on 'cider-nrepl-op-supported-p :and-call-fake
             (lambda (op &rest _) (not (equal op "cider/fn-refs"))))
-    (let ((result (cider-doctor--check-ops)))
+    (let ((result (car (cider-doctor--check-ops))))
       (expect (plist-get result :status) :to-be 'warn)
-      (expect (plist-get result :detail) :to-match "xref"))))
+      (expect (plist-get result :detail) :to-match "xref")))
+
+  (it "reports a feature that works through a built-in op apart from the missing ones"
+    (spy-on 'cider-current-repl :and-return-value nil)
+    (spy-on 'cider-eval-fallback-p :and-return-value nil)
+    (spy-on 'cider-nrepl-op-supported-p :and-call-fake
+            (lambda (op &rest _) (member op '("lookup" "completions"))))
+    (let* ((results (cider-doctor--check-ops))
+           (missing (seq-find (lambda (r) (eq (plist-get r :status) 'warn)) results))
+           (reduced (seq-find (lambda (r) (eq (plist-get r :status) 'info)) results)))
+      (expect (plist-get missing :detail) :to-match "cider/macroexpand")
+      (expect (plist-get missing :detail) :not :to-match "cider/info")
+      (expect (plist-get reduced :label) :to-match "^3 feature")
+      (expect (seq-some (lambda (line) (string-prefix-p "eldoc: " line))
+                        (plist-get reduced :detail))
+              :to-be-truthy)))
+
+  (it "reports a feature that works through an eval fallback as reduced"
+    (spy-on 'cider-current-repl :and-return-value nil)
+    (spy-on 'cider-nrepl-op-supported-p :and-return-value nil)
+    (spy-on 'cider-eval-fallback-p :and-call-fake
+            (lambda (op &rest _) (equal op "cider/macroexpand")))
+    (let* ((results (cider-doctor--check-ops))
+           (missing (seq-find (lambda (r) (eq (plist-get r :status) 'warn)) results))
+           (reduced (seq-find (lambda (r) (eq (plist-get r :status) 'info)) results)))
+      (expect (plist-get missing :detail) :not :to-match "cider/macroexpand")
+      (expect (plist-get missing :detail) :to-match "cider/ns-path")
+      (expect (plist-get reduced :detail)
+              :to-equal '("macroexpansion: the expansion isn't tidied up"))))
+
+  (it "says nothing about a stand-in that loses nothing"
+    (with-temp-buffer
+      (spy-on 'cider-current-repl :and-return-value (current-buffer))
+      (spy-on 'cider-runtime-clojure-p :and-return-value t)
+      (spy-on 'cider-nrepl-op-supported-p :and-call-fake
+              (lambda (op &rest _) (not (equal op "cider/classpath"))))
+      (expect (plist-get (car (cider-doctor--check-ops)) :status) :to-be 'ok))))
+
+(describe "cider-doctor--run-checks"
+  (it "collects single results and lists of results in order"
+    (expect (cider-doctor--run-checks
+             (list (lambda () (cider-doctor--result 'ok "one"))
+                   (lambda () (list (cider-doctor--result 'warn "two")
+                                    (cider-doctor--result 'info "three")))))
+            :to-equal '((:status ok :label "one")
+                        (:status warn :label "two")
+                        (:status info :label "three")))))
+
+(describe "cider-doctor--insert-result"
+  (it "puts each line of a detail list on a line of its own"
+    (with-temp-buffer
+      (cider-doctor--insert-result
+       (cider-doctor--result 'info "Label" :detail '("first" "second")))
+      (expect (buffer-string) :to-match "^ +first\n +second\n"))))
 
 (describe "cider-doctor"
   (after-each

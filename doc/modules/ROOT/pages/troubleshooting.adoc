@@ -26,6 +26,12 @@ nREPL, `cider-nrepl` and Clojure versions and probes the middleware ops
 that back the major features - so a missing feature shows up as a named
 missing op rather than a mystery.
 
+CIDER keeps some features going on a server that lacks their op, with an op
+built into nREPL or by evaluating code. The report lists those apart from
+the missing ones, each with what it loses that way (completion without
+local bindings, for instance), so you can tell a feature that isn't there
+from one that does less than this manual describes.
+
 image::cider-doctor.png[A cider-doctor report]
 
 Press kbd:[g] in the report buffer to re-run the checks in place, for

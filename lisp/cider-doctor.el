@@ -46,7 +46,7 @@
 ;; A check returns a plist with these keys:
 ;;   :status  - one of `ok', `warn', `error', `info'
 ;;   :label   - short headline string
-;;   :detail  - optional longer explanation (string or nil)
+;;   :detail  - optional longer explanation: a string, or a list of lines
 ;;   :section - optional manual anchor (see `cider--manual-button')
 ;;   :hint    - optional one-line remediation string
 ;;
@@ -173,6 +173,8 @@ Leftover deprecated settings are a frequent cause of upgrade surprises."
 (declare-function cider--nrepl-version "cider-session")
 (declare-function cider--java-version "cider-session")
 (declare-function cider-nrepl-op-supported-p "cider-client")
+(declare-function cider-eval-fallback-p "cider-eval-fallbacks")
+(declare-function cider-runtime-clojure-p "cider-session")
 (declare-function cider--compatible-middleware-version-p "cider-connection")
 (declare-function nrepl-aux-info "nrepl-client")
 (declare-function nrepl-dict-get "nrepl-dict")
@@ -181,19 +183,45 @@ Leftover deprecated settings are a frequent cause of upgrade surprises."
 (defvar cider-required-middleware-version)
 (defvar cider-launch-params)
 
+;; An entry is (OP FEATURE STAND-IN LIMITS).  STAND-IN says what CIDER uses
+;; when the server lacks OP and OP has no eval fallback (those are found in
+;; their registry, see cider-eval-fallbacks.el): the name of an op built into
+;; nREPL, or a predicate called with the REPL.  LIMITS says what the feature
+;; loses without OP, and is nil when it loses nothing.
 (defconst cider-doctor--expected-ops
-  '(("cider/info"                   . "symbol info, docs, source")
-    ("cider/complete"               . "code completion")
-    ("cider/eldoc"                  . "eldoc")
-    ("cider/classpath"              . "classpath and navigation")
-    ("cider/macroexpand"            . "macroexpansion")
-    ("cider/ns-path"                . "namespace navigation")
-    ("cider/analyze-last-stacktrace" . "error rendering")
-    ("cider/test-all"              . "test runner")
-    ("cider/fn-refs"               . "xref / find references")
-    ("cider/out-subscribe"         . "server output streaming"))
-  "Representative cider-nrepl ops mapped to the feature they enable.
-Probed by `cider-doctor--check-ops' to explain why a feature might be dead.")
+  '(("cider/info" "symbol info, docs, source"
+     "lookup" "nothing for Java classes and members, no see-also")
+    ("cider/complete" "code completion"
+     "completions" "prefix matches only, no local bindings or resource names")
+    ("cider/eldoc" "eldoc"
+     "lookup" "nothing for Java interop")
+    ("cider/classpath" "classpath and navigation"
+     cider-doctor--clojure-repl-p nil)
+    ("cider/macroexpand" "macroexpansion"
+     nil "the expansion isn't tidied up")
+    ("cider/ns-path" "namespace navigation"
+     nil "only namespaces with a var that was loaded from a file")
+    ("cider/get-state" "dynamic font-locking and indentation"
+     nil "only the namespaces of open buffers and the ones they alias")
+    ("cider/analyze-last-stacktrace" "error rendering")
+    ("cider/test-all" "test runner")
+    ("cider/fn-refs" "xref / find references")
+    ("cider/out-subscribe" "server output streaming"))
+  "Representative cider-nrepl ops, the feature each enables and its stand-in.
+Probed by `cider-doctor--check-ops' to explain why a feature might be dead,
+or not quite what the manual describes.")
+
+(defun cider-doctor--clojure-repl-p (repl)
+  "Return non-nil when REPL is connected to a Clojure runtime."
+  (and (buffer-live-p repl)
+       (with-current-buffer repl (cider-runtime-clojure-p))))
+
+(defun cider-doctor--stand-in-p (op stand-in repl)
+  "Return non-nil when CIDER can do the work of OP on REPL without it.
+That takes an eval fallback for OP, or STAND-IN."
+  (or (cider-eval-fallback-p op repl)
+      (and (stringp stand-in) (cider-nrepl-op-supported-p stand-in repl 'skip-ensure))
+      (and (functionp stand-in) (funcall stand-in repl))))
 
 (defun cider-doctor--online-p ()
   "Return non-nil when there's an active REPL to inspect."
@@ -230,8 +258,8 @@ connection-time warning agree on what \"compatible\" means."
          (ver (and info (nrepl-dict-get info "version-string"))))
     (cond
      ((null ver)
-      (cider-doctor--result 'error "cider-nrepl middleware not detected"
-                            :detail "Most CIDER features need cider-nrepl; only bare nREPL was found."
+      (cider-doctor--result 'warn "cider-nrepl middleware not detected"
+                            :detail "The features that need it are unavailable, and some others do less (see below)."
                             :section "troubleshooting.html#cider-complains-of-the-cider-nrepl-version"))
      ((not (cider--compatible-middleware-version-p cider-required-middleware-version ver))
       (cider-doctor--result 'warn (format "cider-nrepl %s may be incompatible" ver)
@@ -255,49 +283,63 @@ so it is reported right after the middleware check."
        :detail "CIDER did not start this server, so it injected no dependencies."))))
 
 (defun cider-doctor--check-ops ()
-  "Probe `cider-doctor--expected-ops' and report any that are missing.
-A missing op is the usual reason a feature is silently dead, so the
-detail names the affected feature."
+  "Probe `cider-doctor--expected-ops' and report what the server lacks.
+A missing op is the usual reason a feature is silently dead, so the detail
+names the affected feature.  A feature CIDER keeps going without its op is
+reported apart from those, with what it loses that way.  Return a list of
+results."
   (let ((repl (cider-current-repl))
-        missing)
-    (pcase-dolist (`(,op . ,feature) cider-doctor--expected-ops)
+        missing reduced)
+    (pcase-dolist (`(,op ,feature ,stand-in ,limits) cider-doctor--expected-ops)
       (unless (cider-nrepl-op-supported-p op repl 'skip-ensure)
-        (push (format "%s (%s)" op feature) missing)))
-    (if missing
-        (cider-doctor--result 'warn
-                              (format "%d expected op(s) unavailable" (length missing))
-                              :detail (mapconcat #'identity (nreverse missing) ", ")
-                              :hint "Usually means an outdated or partial cider-nrepl; update it."
-                              :section "troubleshooting.html#cider-complains-of-the-cider-nrepl-version")
-      (cider-doctor--result 'ok "All probed middleware ops available"))))
+        (cond
+         ((not (cider-doctor--stand-in-p op stand-in repl))
+          (push (format "%s (%s)" op feature) missing))
+         (limits
+          (push (format "%s: %s" feature limits) reduced)))))
+    (or (delq nil
+              (list
+               (when missing
+                 (cider-doctor--result
+                  'warn (format "%d expected op(s) unavailable" (length missing))
+                  :detail (mapconcat #'identity (nreverse missing) ", ")
+                  :hint "These need cider-nrepl, or a newer version of it."
+                  :section "troubleshooting.html#cider-complains-of-the-cider-nrepl-version"))
+               (when reduced
+                 (cider-doctor--result
+                  'info (format "%d feature(s) working without their cider-nrepl op" (length reduced))
+                  :detail (nreverse reduced)
+                  :hint "They do less than the manual describes; cider-nrepl has the full versions."))))
+        (list (cider-doctor--result 'ok "All probed middleware ops available")))))
+
+(defun cider-doctor--run-checks (checks)
+  "Call each of the functions in CHECKS and return their results as one list.
+A check returns a single result or a list of them."
+  (seq-mapcat (lambda (check)
+                (let ((r (funcall check)))
+                  (if (plist-member r :status) (list r) r)))
+              checks))
 
 (defun cider-doctor--online-checks ()
   "Run the checks that need an active connection."
-  (list (cider-doctor--check-nrepl-version)
-        (cider-doctor--check-middleware)
-        (cider-doctor--check-startup)
-        (cider-doctor--check-clojure-runtime)
-        (cider-doctor--check-ops)))
+  (cider-doctor--run-checks '(cider-doctor--check-nrepl-version
+                              cider-doctor--check-middleware
+                              cider-doctor--check-startup
+                              cider-doctor--check-clojure-runtime
+                              cider-doctor--check-ops)))
 
 ;;; Assembly and rendering
 
 (defun cider-doctor--offline-checks ()
   "Run the environment checks that need no connection."
-  (let (results)
-    (dolist (check '(cider-doctor--check-emacs-version
-                     cider-doctor--check-cider-version
-                     cider-doctor--check-clojure-mode
-                     cider-doctor--check-dependencies
-                     cider-doctor--check-build-tools
-                     cider-doctor--check-exec-path
-                     cider-doctor--check-byte-compilation
-                     cider-doctor--check-obsolete-config))
-      (let ((r (funcall check)))
-        ;; a check may return a single result or a list of them
-        (if (plist-member r :status)
-            (push r results)
-          (setq results (append (reverse r) results)))))
-    (nreverse results)))
+  (cider-doctor--run-checks '(cider-doctor--check-emacs-version
+                              cider-doctor--check-cider-version
+                              cider-doctor--check-clojure-mode
+                              cider-doctor--check-dependencies
+                              cider-doctor--check-build-tools
+                              cider-doctor--check-exec-path
+                              cider-doctor--check-byte-compilation
+                              cider-doctor--check-obsolete-config)))
 
 (defun cider-doctor--insert-result (result)
   "Insert a single check RESULT into the current buffer."
@@ -306,8 +348,8 @@ detail names the affected feature."
         (hint (plist-get result :hint))
         (section (plist-get result :section)))
     (insert (format "  %s  %s\n" glyph (plist-get result :label)))
-    (when detail
-      (insert (format "       %s\n" detail)))
+    (dolist (line (ensure-list detail))
+      (insert (format "       %s\n" line)))
     (when hint
       (insert (format "       → %s\n" hint)))
     (when section
