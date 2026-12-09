@@ -235,7 +235,9 @@ concurrent refreshes across REPLs don't clobber each other."
         (log-echo (format "Reloading %s\n" reloading) 'font-lock-string-face))
 
        (progress
-        (log-echo progress 'font-lock-string-face))
+        ;; clj-reload's own log lines, which come without a newline.
+        (log-echo (if (string-suffix-p "\n" progress) progress (concat progress "\n"))
+                  'font-lock-string-face))
 
        ;; What got loaded, once it's done.  tools.namespace says it up front
        ;; as `reloading' too, clj-reload only here.
