@@ -203,9 +203,9 @@ so its other subscribers also run for the reloaded buffers - notably
   "Refresh LOG-BUFFER with RESPONSE.
 RELOADING-CELL, when given, is a one-element list (a mutable cell, private to
 a single refresh request) used to carry the set of namespaces being reloaded
-from the `reloading' response to the final `ok' response, so that concurrent
-refreshes across REPLs don't clobber each other."
-  (nrepl-dbind-response response (out err reloading progress status error error-ns after before)
+from the `reloading' or `loaded' response to the final `ok' response, so that
+concurrent refreshes across REPLs don't clobber each other."
+  (nrepl-dbind-response response (out err reloading loaded progress status error error-ns after before)
     (cl-flet* ((log (message &optional face)
                     (cider-emit-into-popup-buffer log-buffer message face t))
 
@@ -236,6 +236,13 @@ refreshes across REPLs don't clobber each other."
 
        (progress
         (log-echo progress 'font-lock-string-face))
+
+       ;; What got loaded, once it's done.  tools.namespace says it up front
+       ;; as `reloading' too, clj-reload only here.
+       ((member "loaded" (nrepl-dict-keys response))
+        (when (and loaded (not (car reloading-cell)))
+          (log (format "Reloaded %s\n" loaded) 'font-lock-string-face))
+        (when reloading-cell (setcar reloading-cell loaded)))
 
        ((member "reloading" (nrepl-dict-keys response))
         (log-echo "Nothing to reload\n" 'font-lock-string-face))

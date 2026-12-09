@@ -238,6 +238,35 @@
     (let ((cider-ns-code-reload-tool 'tools.namespace))
       (expect (cider-ns--reload-op "reload-all") :to-equal "cider/refresh-all"))))
 
+(describe "cider-ns-refresh--handle-response"
+  :var (log)
+  (before-each
+    (spy-on 'cider-ns--mark-reloaded)
+    (spy-on 'message)
+    (setq log (cider-make-popup-buffer cider-ns-refresh-log-buffer
+                                       #'cider-ns-refresh-log-mode)))
+  (after-each (kill-buffer log))
+
+  (it "marks what clj-reload says it loaded, which comes once it's done"
+    (let ((cell (list nil)))
+      (cider-ns-refresh--handle-response (nrepl-dict "loaded" '("foo") "unloaded" '("foo")) log cell)
+      (cider-ns-refresh--handle-response (nrepl-dict "status" '("ok")) log cell)
+      (expect 'cider-ns--mark-reloaded :to-have-been-called-with '("foo"))
+      (expect (with-current-buffer log (buffer-string)) :to-match "Reloaded (foo)\n")))
+
+  (it "marks what tools.namespace loaded, not all it set out to"
+    (let ((cell (list nil)))
+      (cider-ns-refresh--handle-response (nrepl-dict "reloading" '("foo" "bar")) log cell)
+      (cider-ns-refresh--handle-response (nrepl-dict "loaded" '("foo") "unloaded" '("bar" "foo")) log cell)
+      (expect (car cell) :to-equal '("foo"))
+      (expect (with-current-buffer log (buffer-string)) :not :to-match "Reloaded (foo)")))
+
+  (it "keeps to what `reloading' said with a middleware that doesn't send `loaded'"
+    (let ((cell (list nil)))
+      (cider-ns-refresh--handle-response (nrepl-dict "reloading" '("foo")) log cell)
+      (cider-ns-refresh--handle-response (nrepl-dict "status" '("ok")) log cell)
+      (expect 'cider-ns--mark-reloaded :to-have-been-called-with '("foo")))))
+
 (describe "cider-ns--reload-callback"
   (it "resyncs the namespace once evaluation finishes without error"
     (spy-on 'cider-interactive-eval-handler :and-return-value #'ignore)
