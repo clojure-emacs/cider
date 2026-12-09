@@ -226,6 +226,18 @@
       (cider-ns--mark-reloaded '("foo"))
       (expect 'cider--mark-loaded :not :to-have-been-called))))
 
+;; Bound dynamically, as `:var' would make it lexical and hide the default.
+(defvar cider-ns-code-reload-tool)
+
+(describe "cider-ns--reload-op"
+  (it "reloads with clj-reload by default"
+    (expect (default-value 'cider-ns-code-reload-tool) :to-be 'clj-reload)
+    (expect (cider-ns--reload-op "reload") :to-equal "cider.clj-reload/reload")
+    (expect (cider-ns--reload-op "reload-clear") :to-equal "cider.clj-reload/reload-clear"))
+  (it "uses the refresh ops for tools.namespace"
+    (let ((cider-ns-code-reload-tool 'tools.namespace))
+      (expect (cider-ns--reload-op "reload-all") :to-equal "cider/refresh-all"))))
+
 (describe "cider-ns--reload-callback"
   (it "resyncs the namespace once evaluation finishes without error"
     (spy-on 'cider-interactive-eval-handler :and-return-value #'ignore)

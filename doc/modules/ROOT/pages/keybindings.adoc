@@ -355,7 +355,7 @@ TIP: See xref:debugging/macroexpansion.adoc[Macroexpansion] for details.
 
 | kbd:[C-c M-n r]
 | `cider-ns-refresh`
-| Reload changed namespaces (via `clojure.tools.namespace`).
+| Reload changed namespaces (via `clj-reload` or `clojure.tools.namespace`).
 
 | kbd:[C-c M-n l]
 | `cider-ns-reload`

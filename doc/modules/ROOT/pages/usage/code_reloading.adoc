@@ -6,48 +6,66 @@ development environments, sometimes you'll want to clean everything up
 and reload one or more namespaces to ensure that they are up to date
 and there are no temporary definitions hanging around.
 
-== "Reloaded" Workflow
-
-NOTE: The workflow described below was made popular by
-this https://www.cognitect.com/blog/2013/06/04/clojure-workflow-reloaded[blog article],
-which served as the primary inspiration for CIDER's take on it.
+== Reloading What Changed
 
 Typing kbd:[C-c M-n r] or kbd:[C-c M-n M-r] will invoke
-`cider-ns-refresh` and reload all modified Clojure files on the
-classpath.
+`cider-ns-refresh` and reload the namespaces whose files changed since
+the last time, together with the namespaces depending on them, in
+dependency order. That takes care of what a plain `require` with
+`:reload` leaves to you: the order to reload in, the definitions you
+removed from a file, and the namespaces using a macro or a protocol that
+changed.
 
 Adding a prefix argument, kbd:[C-u C-c M-n r], will reload all
 the namespaces on the classpath unconditionally, regardless of their
 modification status.
 
 Adding a double prefix argument, kbd:[C-u C-u C-c M-n r], will first
-clear the state of the namespace tracker before reloading. This is
-useful for recovering from some classes of error that normal reloads
-would otherwise not recover from. A good example is circular
-dependencies. The trade-off is that stale code from any deleted files
-may not be completely unloaded.
-
-`cider-ns-refresh` wraps
-https://github.com/clojure/tools.namespace[clojure.tools.namespace], and as
-such the same
-https://github.com/clojure/tools.namespace#reloading-code-motivation[benefits]
-and
-https://github.com/clojure/tools.namespace#reloading-code-preparing-your-application[caveats]
-regarding writing reloadable code also apply.
-
-The above three operations are analogous to
-http://clojure.github.io/tools.namespace/#clojure.tools.namespace.repl/refresh[`clojure.tools.namespace.repl/refresh`],
-http://clojure.github.io/tools.namespace/#clojure.tools.namespace.repl/refresh-all[`clojure.tools.namespace.repl/refresh-all`]
-and
-http://clojure.github.io/tools.namespace/#clojure.tools.namespace.repl/clear[`clojure.tools.namespace.repl/clear`]
-(followed by a normal refresh), respectively.
+forget what's loaded, so that everything gets loaded anew. This is
+useful for recovering from errors that a normal reload doesn't recover
+from. A good example is circular dependencies.
 
 TIP: The namespace menu that pops up when you pause after kbd:[C-c M-n]
 exposes these modes as explicit, combinable arguments instead of prefix
 arguments: kbd:[-a] (`--all`) reloads unconditionally, kbd:[-c] (`--clear`)
-clears the tracker first, and kbd:[-i] (`--inhibit-fns`) skips the
+forgets what's loaded first, and kbd:[-i] (`--inhibit-fns`) skips the
 `cider-ns-refresh-before-fn`/`cider-ns-refresh-after-fn` functions for this
 run. Toggle the ones you want, then invoke the refresh with kbd:[r].
+
+NOTE: This way of working was made popular by the
+https://www.cognitect.com/blog/2013/06/04/clojure-workflow-reloaded["Reloaded" workflow],
+and the advice there on
+https://github.com/clojure/tools.namespace#reloading-code-preparing-your-application[writing reloadable code]
+applies whichever tool does the reloading.
+
+=== Reload Tools
+
+The reloading itself is done on the server, by one of two libraries
+that `cider-nrepl` brings along. `cider-ns-code-reload-tool` says which:
+
+|===
+| Tool | What it does
+
+| https://github.com/tonsky/clj-reload[clj-reload] (the default)
+| Reloads the changed namespaces that are loaded, and keeps the values of `defonce`s, so a running system survives a reload. It needs no setup.
+
+| https://github.com/clojure/tools.namespace[tools.namespace]
+| Loads everything on the first run, namespaces that were never loaded included, and makes every namespace it reloads from scratch, `defonce`s too.
+|===
+
+Both look in the directories on the classpath, unless the project tells
+them otherwise: `clj-reload.core/init` for clj-reload, and
+`clojure.tools.namespace.repl/set-refresh-dirs` for tools.namespace.
+A project that's already set up for tools.namespace (e.g. with
+`set-refresh-dirs` or `disable-reload!`) will want to keep using it:
+
+[source,lisp]
+----
+(setq cider-ns-code-reload-tool 'tools.namespace)
+----
+
+NOTE: clj-reload has been the default since CIDER 2.1. Before that
+it was tools.namespace.
 
 === Configuration
 
@@ -64,6 +82,10 @@ These must be set to the namespace-qualified names of vars bound to
 functions of no arguments. The functions must be synchronous
 (blocking), and are expected to be side-effecting - they will always
 be executed serially, without retries.
+
+TIP: With clj-reload a namespace can also have functions of its own for
+this: `before-ns-unload` is called before the namespace is unloaded and
+`after-ns-reload` after it's loaded again.
 
 By default, messages regarding the status of the in-progress reload
 will be displayed in the echo area after you call
@@ -92,35 +114,11 @@ By default, CIDER will prompt for whether to save all modified `clojure-mode`
 buffers visiting files on the classpath. You can customize this behavior with
 `cider-ns-save-files-on-refresh` and `cider-ns-save-files-on-refresh-modes`.
 
-=== Using clj-reload
-
-NOTE: Support for `clj-reload` was introduced in CIDER 1.14.
-
-You can also use `cider-ns-refresh` with https://github.com/tonsky/clj-reload[clj-reload] instead of `clojure.tools.namespace`.
-It provides support for
-https://github.com/tonsky/clj-reload/blob/469da68/README.md#usage-keeping-vars-between-reloads[keeping vars between reloads]
-among some
-https://github.com/tonsky/clj-reload/blob/469da68/README.md#comparison-toolsnamespace[other differences]
-from `tools.namespace`.
-
-[source,lisp]
-----
-(setq cider-ns-code-reload-tool 'clj-reload)
-----
-
-With `clj-reload` you should set the source dirs as described in
-https://github.com/tonsky/clj-reload/blob/469da68/README.md#usage[the usage docs]
-. If you don't set them manually, it will default to the current project's resource dirs in the same
-way `tools.namespace` does.
-
-NOTE: Down the road we may rename `cider-ns-refresh` to something more tool-agnostic (e.g. `cider-ns-smart-reload`) to reflect
-that it supports different code reload tools now.
-
 == Basic Code Reloading
 
-Sometimes, `cider-ns-refresh` may not work for you. If you're looking
-for a bit more forceful reloading the `cider-ns-reload` (kbd:[C-c M-n l])
-and `cider-ns-reload-all` (kbd:[C-c M-n M-l]) commands can be used instead. These commands
+Sometimes, `cider-ns-refresh` may not work for you, or you just want
+to reload the namespace you're in. For that there are `cider-ns-reload` (kbd:[C-c M-n l])
+and `cider-ns-reload-all` (kbd:[C-c M-n M-l]). These commands
 invoke Clojure's `+(require ... :reload)+` and `+(require
 ... :reload-all)+` commands at the REPL.
 
@@ -136,7 +134,7 @@ NOTE: After a successful `cider-ns-refresh`, `cider-ns-reload` or `cider-ns-relo
 | `cider-ns-refresh`
 | kbd:[C-c M-n r] +
 kbd:[C-c M-n M-r]
-| Reload all modified Clojure files on the classpath. Adding a prefix argument, kbd:[C-u C-c M-n r], will reload all the namespaces on the classpath unconditionally, regardless of their modification status. Adding a double prefix argument, kbd:[C-u C-u C-c M-n r], will first clear the state of the namespace tracker before reloading.
+| Reload all modified Clojure files on the classpath. Adding a prefix argument, kbd:[C-u C-c M-n r], will reload all the namespaces on the classpath unconditionally, regardless of their modification status. Adding a double prefix argument, kbd:[C-u C-u C-c M-n r], will first forget what's loaded, so everything gets loaded anew.
 
 | `cider-ns-reload`
 | kbd:[C-c M-n l]

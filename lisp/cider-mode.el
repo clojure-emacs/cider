@@ -599,7 +599,7 @@ The refresh arguments make `cider-ns-refresh's modes (otherwise reached
 via prefix arguments) explicit toggles."
   ["Refresh arguments"
    ("-a" "Reload all (unconditionally)" "--all")
-   ("-c" "Clear the tracker first" "--clear")
+   ("-c" "Forget what's loaded first" "--clear")
    ("-i" "Inhibit refresh functions" "--inhibit-fns")]
   [["Namespace"
     ("b" "Browse namespace" cider-browse-ns)
