@@ -265,7 +265,13 @@
     (let ((cell (list nil)))
       (cider-ns-refresh--handle-response (nrepl-dict "reloading" '("foo")) log cell)
       (cider-ns-refresh--handle-response (nrepl-dict "status" '("ok")) log cell)
-      (expect 'cider-ns--mark-reloaded :to-have-been-called-with '("foo")))))
+      (expect 'cider-ns--mark-reloaded :to-have-been-called-with '("foo"))))
+
+  (it "puts each of clj-reload's progress lines on a line of its own"
+    (cider-ns-refresh--handle-response (nrepl-dict "progress" "Reloading 1 namespaces...") log)
+    (cider-ns-refresh--handle-response (nrepl-dict "progress" "Reloaded 1 namespaces in 5 ms") log)
+    (expect (with-current-buffer log (buffer-string))
+            :to-equal "Reloading 1 namespaces...\nReloaded 1 namespaces in 5 ms\n")))
 
 (describe "cider-ns--reload-callback"
   (it "resyncs the namespace once evaluation finishes without error"
