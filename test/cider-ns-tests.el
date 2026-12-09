@@ -48,21 +48,28 @@
   (after-each
     (when-let* ((b (get-buffer cider-ns-refresh-log-buffer))) (kill-buffer b)))
 
-  (it "asks for a plain reload"
+  (it "asks clj-reload for a plain reload by default"
+    (expect (default-value 'cider-ns-code-reload-tool) :to-be 'clj-reload)
     (cider-ns-refresh)
-    (expect request :to-equal '("op" "cider.clj-reload/reload")))
+    (expect request :to-equal '("op" "cider/reload" "tool" "clj-reload")))
+
+  (it "names tools.namespace when that's the tool"
+    (let ((cider-ns-code-reload-tool 'tools.namespace))
+      (cider-ns-refresh)
+      (expect request :to-equal '("op" "cider/reload" "tool" "tools.namespace"))))
 
   (it "sends clear with the reload, not as an op before it"
     (let ((cider-ns-refresh-before-fn "user/stop"))
       (cider-ns-refresh 'clear)
-      (expect request :to-equal '("op" "cider.clj-reload/reload"
+      (expect request :to-equal '("op" "cider/reload" "tool" "clj-reload"
                                   "clear" "true"
                                   "before" "user/stop"))
       (expect 'cider-nrepl-sync-request :not :to-have-been-called)))
 
   (it "combines all with clear"
     (cider-ns-refresh '(refresh-all clear))
-    (expect request :to-equal '("op" "cider.clj-reload/reload-all" "clear" "true"))))
+    (expect request :to-equal '("op" "cider/reload" "tool" "clj-reload"
+                                "all" "true" "clear" "true"))))
 
 (defvar cider-ns-tests--sample-file-url
   "file:test/cider_ns_tests.clj")
@@ -252,18 +259,6 @@
       (set-buffer-modified-p t)
       (cider-ns--mark-reloaded '("foo"))
       (expect 'cider--mark-loaded :not :to-have-been-called))))
-
-;; Bound dynamically, as `:var' would make it lexical and hide the default.
-(defvar cider-ns-code-reload-tool)
-
-(describe "cider-ns--reload-op"
-  (it "reloads with clj-reload by default"
-    (expect (default-value 'cider-ns-code-reload-tool) :to-be 'clj-reload)
-    (expect (cider-ns--reload-op "reload") :to-equal "cider.clj-reload/reload")
-    (expect (cider-ns--reload-op "reload-all") :to-equal "cider.clj-reload/reload-all"))
-  (it "uses the refresh ops for tools.namespace"
-    (let ((cider-ns-code-reload-tool 'tools.namespace))
-      (expect (cider-ns--reload-op "reload-all") :to-equal "cider/refresh-all"))))
 
 (describe "cider-ns-refresh--handle-response"
   :var (log)
