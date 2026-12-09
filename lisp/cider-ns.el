@@ -24,38 +24,14 @@
 
 ;; Reloading namespaces and editing the ns form.
 ;;
-;; Smart code refresh functionality based on ideas from:
-;; http://thinkrelevance.com/blog/2013/06/04/clojure-workflow-reloaded
-;;
-;; Note that refresh with clojure.tools.namespace.repl is a smarter way to
-;; reload code: the traditional way to reload Clojure code without restarting
-;; the JVM is (require ... :reload) or an editor/IDE feature that does the same
-;; thing.
-;;
-;; This has several problems:
-;;
-;; If you modify two namespaces which depend on each other, you must remember to
-;; reload them in the correct order to avoid compilation errors.
-;;
-;; If you remove definitions from a source file and then reload it, those
-;; definitions are still available in memory.  If other code depends on those
-;; definitions, it will continue to work but will break the next time you
-;; restart the JVM.
-;;
-;; If the reloaded namespace contains defmulti, you must also reload all of the
-;; associated defmethod expressions.
-;;
-;; If the reloaded namespace contains defprotocol, you must also reload any
-;; records or types implementing that protocol and replace any existing
-;; instances of those records/types with new instances.
-;;
-;; If the reloaded namespace contains macros, you must also reload any
-;; namespaces which use those macros.
-;;
-;; If the running program contains functions which close over values in the
-;; reloaded namespace, those closed-over values are not updated (This is common
-;; in web applications which construct the "handler stack" as a composition of
-;; functions.)
+;; `cider-ns-refresh' reloads the namespaces whose files changed, and the
+;; ones depending on them, in dependency order, with clj-reload or
+;; tools.namespace doing the work on the server.  That gets right what
+;; (require ... :reload) leaves to you: the order to reload in, the
+;; definitions that were removed from a file, and the namespaces using a
+;; macro or a protocol that changed.  `cider-ns-reload' and
+;; `cider-ns-reload-all' are that plain require, which needs no middleware.
+;; The manual's "Code Reloading" page has the details.
 ;;
 ;; Commands that add requires and imports to the ns form of a Clojure
 ;; buffer.  The edits are plain text manipulation, so they work without a
@@ -116,7 +92,7 @@ If t, all buffers visiting files on the classpath might be saved."
       '("Refresh Log"
         ["Refresh modified namespaces" cider-ns-refresh]
         ["Refresh all namespaces" (cider-ns-refresh 'refresh-all)]
-        ["Clear tracker and refresh" (cider-ns-refresh 'clear)]
+        ["Forget what's loaded and refresh" (cider-ns-refresh 'clear)]
         "--"
         ["Quit" cider-popup-buffer-quit-function]))
     map)
@@ -159,13 +135,15 @@ namespace-qualified function of zero arity."
   :group 'cider
   :package-version '(cider . "0.10.0"))
 
-(defcustom cider-ns-code-reload-tool 'tools.namespace
-  "Which tool to use for ns refresh.
-Current options: tools.namespace and clj-reload."
+(defcustom cider-ns-code-reload-tool 'clj-reload
+  "The tool `cider-ns-refresh' reloads with.
+clj-reload keeps the values of `defonce's and needs no setup.  Pick
+tools.namespace for a project that's set up for it, with
+`clojure.tools.namespace.repl/set-refresh-dirs' or `disable-reload!'."
   :group 'cider
-  :type '(choice (const :tag "tools.namespace https://github.com/clojure/tools.namespace" tools.namespace)
-                 (const :tag "clj-reload https://github.com/tonsky/clj-reload" clj-reload))
-  :package-version '(cider . "1.14.0"))
+  :type '(choice (const :tag "clj-reload https://github.com/tonsky/clj-reload" clj-reload)
+                 (const :tag "tools.namespace https://github.com/clojure/tools.namespace" tools.namespace))
+  :package-version '(cider . "2.1.0"))
 
 (defun cider-ns--present-error (error)
   "Render the ERROR stacktrace, jumping to the relevant file/line location.
@@ -331,10 +309,10 @@ without an error."
   "Send a (require \\='ns :reload) to the REPL.
 
 With an argument PROMPT, it prompts for a namespace name.  This is the
-Clojure out of the box reloading experience and does not rely on
-org.clojure/tools.namespace.  See Commentary of this file for a longer list
-of differences.  From the Clojure doc: \":reload forces loading of all the
-identified libs even if they are already loaded\"."
+Clojure out of the box reloading experience, which needs no middleware.
+See Commentary of this file for how `cider-ns-refresh' differs.  From the
+Clojure doc: \":reload forces loading of all the identified libs even if
+they are already loaded\"."
   (interactive "P")
   (when-let* ((ns (if prompt
                       (string-remove-prefix "'" (read-from-minibuffer "Namespace: " (cider-get-ns-name)))
@@ -347,11 +325,10 @@ identified libs even if they are already loaded\"."
   "Send a (require \\='ns :reload-all) to the REPL.
 
 With an argument PROMPT, it prompts for a namespace name.  This is the
-Clojure out of the box reloading experience and does not rely on
-org.clojure/tools.namespace.  See Commentary of this file for a longer list
-of differences.  From the Clojure doc: \":reload-all implies :reload and
-also forces loading of all libs that the identified libs directly or
-indirectly load via require\"."
+Clojure out of the box reloading experience, which needs no middleware.
+See Commentary of this file for how `cider-ns-refresh' differs.  From the
+Clojure doc: \":reload-all implies :reload and also forces loading of all
+libs that the identified libs directly or indirectly load via require\"."
   (interactive "P")
   (when-let* ((ns (if prompt
                       (string-remove-prefix "'" (read-from-minibuffer "Namespace: " (cider-get-ns-name)))
@@ -361,18 +338,17 @@ indirectly load via require\"."
 
 ;;;###autoload
 (defun cider-ns-refresh (&optional mode)
-  "Reload modified and unloaded namespaces, using the Reloaded Workflow.
-Uses the configured refresh dirs \(defaults to the classpath dirs).
+  "Reload the namespaces whose files changed, in dependency order.
+The work is done by `cider-ns-code-reload-tool', which looks in the
+directories on the classpath, unless the project tells it where to look.
 
 With a single prefix argument, or if MODE is `refresh-all', reload all
-namespaces on the classpath dirs unconditionally.
+namespaces in those directories unconditionally.
 
-With a double prefix argument, or if MODE is `clear', clear the state of
-the namespace tracker before reloading.  This is useful for recovering from
-some classes of error (for example, those caused by circular dependencies)
-that a normal reload would not otherwise recover from.  The trade-off of
-clearing is that stale code from any deleted files may not be completely
-unloaded.
+With a double prefix argument, or if MODE is `clear', forget what's loaded
+before reloading, so that everything is loaded anew.  This is useful for
+recovering from errors that a normal reload doesn't recover from (for
+example, those caused by circular dependencies).
 
 With a negative prefix argument, or if MODE is `inhibit-fns', prevent any
 refresh functions (defined in `cider-ns-refresh-before-fn' and
@@ -385,7 +361,7 @@ inhibit-fns)), which is how `cider-ns-menu' passes its arguments."
          (clear? (or (memq 'clear modes) (memq 16 modes)))
          (all? (or (memq 'refresh-all modes) (memq 4 modes)))
          (inhibit-refresh-fns (or (memq 'inhibit-fns modes) (memq -1 modes))))
-    (cider-map-repls '(:clj "cider/refresh" "cider.clj-reload/reload")
+    (cider-map-repls (list :clj (cider-ns--reload-op "reload"))
       (lambda (conn)
         (cider-ns-refresh--save-modified-buffers conn)
         ;; Inside the lambda, so the buffer is not created if we error out.
