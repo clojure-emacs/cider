@@ -286,16 +286,6 @@ Its behavior is controlled by `cider-ns-save-files-on-refresh' and
                           (file-in-directory-p buffer-file-name dir))
                         dirs)))))))
 
-(defun cider-ns--reload-op (op-name)
-  "Return the reload operation to use.
-Based on OP-NAME and the value of `cider-ns-code-reload-tool'."
-  (if (eq cider-ns-code-reload-tool 'tools.namespace)
-      (cond ((string= op-name "reload")     "cider/refresh")
-            ((string= op-name "reload-all") "cider/refresh-all"))
-
-    (cond ((string= op-name "reload")     "cider.clj-reload/reload")
-          ((string= op-name "reload-all") "cider.clj-reload/reload-all"))))
-
 (defun cider-ns--reload-callback (ns)
   "Return an eval handler that resyncs NS's buffers after a successful reload.
 Wraps the standard interactive-eval handler so results and errors display as
@@ -368,7 +358,7 @@ inhibit-fns)), which is how `cider-ns-menu' passes its arguments."
          (clear? (or (memq 'clear modes) (memq 16 modes)))
          (all? (or (memq 'refresh-all modes) (memq 4 modes)))
          (inhibit-refresh-fns (or (memq 'inhibit-fns modes) (memq -1 modes))))
-    (cider-map-repls (list :clj (cider-ns--reload-op "reload"))
+    (cider-map-repls '(:clj "cider/reload")
       (lambda (conn)
         (cider-ns-refresh--save-modified-buffers conn)
         ;; Inside the lambda, so the buffer is not created if we error out.
@@ -384,7 +374,9 @@ inhibit-fns)), which is how `cider-ns-menu' passes its arguments."
                                           t))
           (let ((reloading (list nil)))
             (cider-nrepl-send-request
-             `("op" ,(cider-ns--reload-op (if all? "reload-all" "reload"))
+             `("op" "cider/reload"
+               "tool" ,(symbol-name cider-ns-code-reload-tool)
+               ,@(when all? '("all" "true"))
                ;; With the reload and not as an op before it, so that the
                ;; before function runs while its namespace is still loaded.
                ,@(when clear? '("clear" "true"))
