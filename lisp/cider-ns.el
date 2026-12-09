@@ -384,7 +384,6 @@ inhibit-fns)), which is how `cider-ns-menu' passes its arguments."
           (let ((reloading (list nil)))
             (cider-nrepl-send-request
              `("op" ,(cider-ns--reload-op (if all? "reload-all" "reload"))
-               ,@(cider--nrepl-print-request-plist fill-column)
                ,@(when (and (not inhibit-refresh-fns) cider-ns-refresh-before-fn)
                    `("before" ,cider-ns-refresh-before-fn))
                ,@(when (and (not inhibit-refresh-fns) cider-ns-refresh-after-fn)
