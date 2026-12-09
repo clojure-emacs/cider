@@ -22,8 +22,8 @@ modification status.
 
 Adding a double prefix argument, kbd:[C-u C-u C-c M-n r], will first
 forget what's loaded, so that everything gets loaded anew. This is
-useful for recovering from errors that a normal reload doesn't recover
-from. A good example is circular dependencies.
+useful when a reload left things in a state that a normal one doesn't
+get out of, as a circular dependency can with tools.namespace.
 
 TIP: The namespace menu that pops up when you pause after kbd:[C-c M-n]
 exposes these modes as explicit, combinable arguments instead of prefix

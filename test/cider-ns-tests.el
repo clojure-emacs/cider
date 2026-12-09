@@ -37,6 +37,33 @@
     (spy-on 'cider-connected-p :and-return-value nil)
     (expect (cider-ns-refresh) :to-throw 'user-error)))
 
+(describe "cider-ns-refresh's request"
+  :var (request)
+  (before-each
+    (spy-on 'cider-map-repls :and-call-fake (lambda (_which f) (funcall f 'conn)))
+    (spy-on 'cider-ns-refresh--save-modified-buffers)
+    (spy-on 'cider-nrepl-sync-request)
+    (spy-on 'cider-nrepl-send-request
+            :and-call-fake (lambda (req &rest _) (setq request req))))
+  (after-each
+    (when-let* ((b (get-buffer cider-ns-refresh-log-buffer))) (kill-buffer b)))
+
+  (it "asks for a plain reload"
+    (cider-ns-refresh)
+    (expect request :to-equal '("op" "cider.clj-reload/reload")))
+
+  (it "sends clear with the reload, not as an op before it"
+    (let ((cider-ns-refresh-before-fn "user/stop"))
+      (cider-ns-refresh 'clear)
+      (expect request :to-equal '("op" "cider.clj-reload/reload"
+                                  "clear" "true"
+                                  "before" "user/stop"))
+      (expect 'cider-nrepl-sync-request :not :to-have-been-called)))
+
+  (it "combines all with clear"
+    (cider-ns-refresh '(refresh-all clear))
+    (expect request :to-equal '("op" "cider.clj-reload/reload-all" "clear" "true"))))
+
 (defvar cider-ns-tests--sample-file-url
   "file:test/cider_ns_tests.clj")
 
@@ -233,7 +260,7 @@
   (it "reloads with clj-reload by default"
     (expect (default-value 'cider-ns-code-reload-tool) :to-be 'clj-reload)
     (expect (cider-ns--reload-op "reload") :to-equal "cider.clj-reload/reload")
-    (expect (cider-ns--reload-op "reload-clear") :to-equal "cider.clj-reload/reload-clear"))
+    (expect (cider-ns--reload-op "reload-all") :to-equal "cider.clj-reload/reload-all"))
   (it "uses the refresh ops for tools.namespace"
     (let ((cider-ns-code-reload-tool 'tools.namespace))
       (expect (cider-ns--reload-op "reload-all") :to-equal "cider/refresh-all"))))
