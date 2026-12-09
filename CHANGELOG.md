@@ -70,6 +70,7 @@
 
 ### Bugs fixed
 
+- [#4263](https://github.com/clojure-emacs/cider/pull/4263): Call `cider-ns-refresh-before-fn` when `cider-ns-refresh` clears first (`C-u C-u`) with clj-reload, by sending `clear` with the reload, where a function in a namespace of the project was unloaded before it could be called.
 - [#4263](https://github.com/clojure-emacs/cider/pull/4263): Put each of clj-reload's progress messages on a line of its own in the `cider-ns-refresh` log, where they ran together.
 - [#4263](https://github.com/clojure-emacs/cider/pull/4263): Refresh the load-state indicators of the buffers `cider-ns-refresh` reloaded with clj-reload, and list the reloaded namespaces in the log, which only happened with tools.namespace.
 - [#4259](https://github.com/clojure-emacs/cider/pull/4259): Fix `cider-find-ns` opening a directory when Babashka can't tell where a namespace lives.

@@ -290,13 +290,11 @@ Its behavior is controlled by `cider-ns-save-files-on-refresh' and
   "Return the reload operation to use.
 Based on OP-NAME and the value of `cider-ns-code-reload-tool'."
   (if (eq cider-ns-code-reload-tool 'tools.namespace)
-      (cond ((string= op-name "reload")       "cider/refresh")
-            ((string= op-name "reload-all")   "cider/refresh-all")
-            ((string= op-name "reload-clear") "cider/refresh-clear"))
+      (cond ((string= op-name "reload")     "cider/refresh")
+            ((string= op-name "reload-all") "cider/refresh-all"))
 
-    (cond ((string= op-name "reload")       "cider.clj-reload/reload")
-          ((string= op-name "reload-all")   "cider.clj-reload/reload-all")
-          ((string= op-name "reload-clear") "cider.clj-reload/reload-clear"))))
+    (cond ((string= op-name "reload")     "cider.clj-reload/reload")
+          ((string= op-name "reload-all") "cider.clj-reload/reload-all"))))
 
 (defun cider-ns--reload-callback (ns)
   "Return an eval handler that resyncs NS's buffers after a successful reload.
@@ -355,9 +353,9 @@ With a single prefix argument, or if MODE is `refresh-all', reload all
 namespaces in those directories unconditionally.
 
 With a double prefix argument, or if MODE is `clear', forget what's loaded
-before reloading, so that everything is loaded anew.  This is useful for
-recovering from errors that a normal reload doesn't recover from (for
-example, those caused by circular dependencies).
+before reloading, so that everything is loaded anew.  This is useful when
+a reload left things in a state that a normal one doesn't get out of, as
+a circular dependency can with tools.namespace.
 
 With a negative prefix argument, or if MODE is `inhibit-fns', prevent any
 refresh functions (defined in `cider-ns-refresh-before-fn' and
@@ -384,15 +382,12 @@ inhibit-fns)), which is how `cider-ns-menu' passes its arguments."
                                           "inhibiting refresh functions\n"
                                           nil
                                           t))
-          (when clear?
-            ;; The clear op is fast by itself, but it serializes behind any
-            ;; refresh already in flight, which on large projects can hold
-            ;; the lock well past the default timeout (#3652).
-            (let ((nrepl-sync-request-timeout 60))
-              (cider-nrepl-sync-request `("op" ,(cider-ns--reload-op "reload-clear")) :connection conn)))
           (let ((reloading (list nil)))
             (cider-nrepl-send-request
              `("op" ,(cider-ns--reload-op (if all? "reload-all" "reload"))
+               ;; With the reload and not as an op before it, so that the
+               ;; before function runs while its namespace is still loaded.
+               ,@(when clear? '("clear" "true"))
                ,@(when (and (not inhibit-refresh-fns) cider-ns-refresh-before-fn)
                    `("before" ,cider-ns-refresh-before-fn))
                ,@(when (and (not inhibit-refresh-fns) cider-ns-refresh-after-fn)
