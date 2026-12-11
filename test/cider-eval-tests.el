@@ -779,6 +779,125 @@
   (it "returns nil when the response carries no output"
     (expect (cider--emit-orphaned-output (nrepl-dict "id" "9")) :to-be nil)))
 
+(describe "cider-eval-dwim"
+  (before-each
+    (spy-on 'cider-interactive-eval)
+    (spy-on 'use-region-p :and-return-value nil))
+
+  (cl-flet ((evaluated ()
+              (let ((args (spy-calls-args-for 'cider-interactive-eval 0)))
+                (string-trim-right
+                 (apply #'buffer-substring-no-properties (nth 2 args))))))
+    (it "evaluates the toplevel form point is in"
+      (with-clojure-buffer "(defn a [] 1)\n\n(defn b []\n  (inc| 2))\n"
+        (cider-eval-dwim)
+        (expect (evaluated) :to-equal "(defn b []\n  (inc 2))")))
+
+    (it "evaluates the toplevel form that ends at point"
+      (with-clojure-buffer "(defn a [] 1)|\n\n(defn b [] 2)\n"
+        (cider-eval-dwim)
+        (expect (evaluated) :to-equal "(defn a [] 1)")))
+
+    (it "evaluates the toplevel form that starts at point"
+      (with-clojure-buffer "(defn a [] 1)\n\n|(defn b [] 2)\n"
+        (cider-eval-dwim)
+        (expect (evaluated) :to-equal "(defn b [] 2)")))
+
+    (it "evaluates the preceding form on an empty line between toplevel forms"
+      (with-clojure-buffer "(defn a [] 1)\n|\n(defn b [] 2)\n"
+        (cider-eval-dwim)
+        (expect (evaluated) :to-equal "(defn a [] 1)")))
+
+    (it "evaluates the preceding form between toplevel forms on a line"
+      (with-clojure-buffer "(def x 1) | (def y 2)\n"
+        (cider-eval-dwim)
+        (expect (evaluated) :to-equal "(def x 1)")))
+
+    (it "evaluates a toplevel symbol point is in"
+      (with-clojure-buffer "(defn a [] 1)\n\nsome-|var\n\n(defn b [] 2)\n"
+        (cider-eval-dwim)
+        (expect (evaluated) :to-equal "some-var")))
+
+    (it "evaluates a toplevel symbol point is after"
+      (with-clojure-buffer "(defn a [] 1)\n\nsome-var|\n\n(defn b [] 2)\n"
+        (cider-eval-dwim)
+        (expect (evaluated) :to-equal "some-var")))
+
+    (it "evaluates the preceding form in a comment line between toplevel forms"
+      (with-clojure-buffer "(defn a [] 1)\n;; a |note\n(defn b [] 2)\n"
+        (cider-eval-dwim)
+        (expect (evaluated) :to-equal "(defn a [] 1)")))
+
+    (it "evaluates the toplevel form in a comment line inside of it"
+      (with-clojure-buffer "(defn a []\n  ;; a |note\n  1)\n"
+        (cider-eval-dwim)
+        (expect (evaluated) :to-equal "(defn a []\n  ;; a note\n  1)")))
+
+    (it "evaluates the preceding form on an empty line of a comment form"
+      (with-clojure-buffer "(comment\n  (foo 1)\n  |\n  (bar 2))\n"
+        (cider-eval-dwim)
+        (expect (evaluated) :to-equal "(foo 1)")))
+
+    (it "evaluates the last form of a comment form before its closing paren"
+      (with-clojure-buffer "(comment\n  (foo 1)\n  (bar 2)\n  |)\n"
+        (cider-eval-dwim)
+        (expect (evaluated) :to-equal "(bar 2)")))
+
+    (it "evaluates the last form of a comment form right after it"
+      (with-clojure-buffer "(comment\n  (foo 1)\n  (bar 2))|\n"
+        (cider-eval-dwim)
+        (expect (evaluated) :to-equal "(bar 2)")))
+
+    (it "evaluates a toplevel map right after it"
+      (with-clojure-buffer "(def a 1)\n\n{:a 1}|\n\n(def b 2)\n"
+        (cider-eval-dwim)
+        (expect (evaluated) :to-equal "{:a 1}")))
+
+    (it "evaluates a discarded form point is before"
+      (with-clojure-buffer "(def a 1)\n\n|#_(def b 2)\n"
+        (cider-eval-dwim)
+        (expect (evaluated) :to-equal "(def b 2)")))
+
+    (it "evaluates a toplevel string point is in"
+      (with-clojure-buffer "(def a 1)\n\n\"some | string\"\n\n(def b 2)\n"
+        (cider-eval-dwim)
+        (expect (evaluated) :to-equal "\"some  string\"")))
+
+    (it "evaluates the next form in a comment ahead of every form"
+      (with-clojure-buffer ";; a |note\n(def a 1)\n"
+        (cider-eval-dwim)
+        (expect (evaluated) :to-equal "(def a 1)")))
+
+    (it "evaluates the preceding form in a comment that ends the buffer"
+      (with-clojure-buffer "(def a 1)\n;; a note|"
+        (cider-eval-dwim)
+        (expect (evaluated) :to-equal "(def a 1)")))
+
+    (it "evaluates the preceding form at the end of the buffer"
+      (with-clojure-buffer "(def a 1)\n\n(def b 2)\n\n|"
+        (cider-eval-dwim)
+        (expect (evaluated) :to-equal "(def b 2)"))))
+
+  (it "evaluates the region when there is one"
+    (spy-on 'use-region-p :and-return-value t)
+    (spy-on 'cider-eval-region)
+    (with-clojure-buffer "(def a |1)"
+      (set-mark (point-min))
+      (cider-eval-dwim)
+      (expect 'cider-eval-region :to-have-been-called-with (point-min) (point))))
+
+  (it "debugs the toplevel form point is in"
+    (spy-on 'cider-eval-defun-at-point)
+    (with-clojure-buffer "(defn a [] |1)\n"
+      (cider-eval-dwim '(4))
+      (expect 'cider-eval-defun-at-point :to-have-been-called-with '(4))))
+
+  (it "ignores the prefix argument outside of a toplevel form"
+    (spy-on 'cider-eval-sexp-at-point)
+    (with-clojure-buffer "(defn a [] 1)\n\nsome-var|\n\n(defn b [] 2)\n"
+      (cider-eval-dwim '(4))
+      (expect 'cider-eval-sexp-at-point :to-have-been-called-with))))
+
 (describe "comment-form awareness across the defun family"
   ;; All defun-operating commands go through `cider-defun-at-point', which
   ;; treats the enclosed form as top level inside a `comment' block.

@@ -112,7 +112,7 @@ you don't have to memorize the suffixes.  See xref:basics/up_and_running.adoc[Up
 
 | kbd:[C-c C-v s]
 | `cider-eval-dwim`
-| Evaluate the region if one is active, otherwise the top-level form.
+| Evaluate the region if one is active, otherwise the top-level form around point. Outside of a top-level form, evaluate the expression at point or the form before it.
 
 | kbd:[C-c C-v z]
 | `cider-eval-defun-up-to-point`
