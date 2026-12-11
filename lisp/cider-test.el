@@ -82,6 +82,11 @@ to work against the correct REPL session.")
 (defvar cider-test-last-results nil
   "The results of the last run test.")
 
+(defvar cider-test-last-locations nil
+  "Where the test vars of the last run are defined, as the server reported it.
+A dict of namespace, var and a dict with \"file\" and \"line\".  Nil when the
+server didn't say, as cider-nrepl older than 0.65 doesn't.")
+
 (defconst cider-test-report-buffer "*cider-test-report*"
   "Buffer name in which to display test reports.")
 
@@ -878,28 +883,34 @@ when LINE is nil."
                                                 cider--fringe-overlay-good
                                               cider--fringe-overlay-bad))))))
 
-(defun cider-test-highlight-problems (results)
+(defun cider-test--var-location (ns var locations)
+  "Return where the test VAR of NS is defined, as a cons of file and line.
+LOCATIONS is what the test report said about it.  A report that doesn't name
+the var, as one of an older cider-nrepl, has the server asked about it,
+which is a request for every var."
+  (when-let* ((info (or (nrepl-dict-get-in locations (list ns var))
+                        (cider-var-info (concat ns "/" var))))
+              (file (nrepl-dict-get info "file")))
+    (cons file (nrepl-dict-get info "line"))))
+
+(defun cider-test-highlight-problems (results &optional locations)
   "Highlight all non-passing tests in the test RESULTS.
 When `cider-fringe-indicators' enables them for tests, also mark every
-tested var with a green (all passed) or red (any failure) fringe indicator."
+tested var with a green (all passed) or red (any failure) fringe indicator.
+LOCATIONS says where the vars are defined, see `cider-test-last-locations'."
   (nrepl-dict-map
    (lambda (ns vars)
      (nrepl-dict-map
       (lambda (var tests)
-        ;; Resolve the var once: `cider-find-var-file' would re-query, but we
-        ;; also need the definition line for the fringe indicator.
-        (when-let* ((info (cider-var-info (concat ns "/" var)))
-                    (file (nrepl-dict-get info "file"))
-                    (buffer (cider-find-file file)))
-          (dolist (test tests)
-            (nrepl-dbind-response test (type)
-              (unless (equal "pass" type)
-                (cider-test-highlight-problem buffer test))))
-          (when (cider--use-fringe-indicators-p 'test)
-            (cider-test--add-fringe-indicator
-             buffer
-             (nrepl-dict-get info "line")
-             (cider-test--var-passed-p tests)))))
+        (pcase-let ((`(,file . ,line) (cider-test--var-location ns var locations)))
+          (when-let* ((buffer (and file (cider-find-file file))))
+            (dolist (test tests)
+              (nrepl-dbind-response test (type)
+                (unless (equal "pass" type)
+                  (cider-test-highlight-problem buffer test))))
+            (when (cider--use-fringe-indicators-p 'test)
+              (cider-test--add-fringe-indicator
+               buffer line (cider-test--var-passed-p tests))))))
       vars))
    results))
 
@@ -910,7 +921,9 @@ tested var with a green (all passed) or red (any failure) fringe indicator."
     (nrepl-dict-map
      (lambda (ns vars)
        (dolist (var (nrepl-dict-keys vars))
-         (when-let* ((buffer (cider-find-var-file ns var)))
+         (when-let* ((file (car (cider-test--var-location
+                                 ns var cider-test-last-locations)))
+                     (buffer (cider-find-file file)))
            (with-current-buffer buffer
              (remove-overlays nil nil 'category 'cider-test)
              (remove-overlays nil nil 'category 'cider-test-fringe-indicator)))))
@@ -1034,7 +1047,7 @@ running them."
           (cider-nrepl-send-request
            request
            (lambda (response)
-             (nrepl-dbind-response response (summary results status out err elapsed-time ns-elapsed-time var-elapsed-time id test-event)
+             (nrepl-dbind-response response (summary results locations status out err elapsed-time ns-elapsed-time var-elapsed-time id test-event)
                (when (or (member "done" status)
                          (member "error" status)
                          (member "namespace-not-found" status))
@@ -1056,7 +1069,8 @@ running them."
                       (nrepl-dbind-response summary (error fail)
                         (setq cider-test-last-summary summary)
                         (setq cider-test-last-results results)
-                        (cider-test-highlight-problems results)
+                        (setq cider-test-last-locations locations)
+                        (cider-test-highlight-problems results locations)
                         (cider-test-echo-summary summary results elapsed-time)
                         (if (or (not (zerop (+ error fail)))
                                 cider-test-show-report-on-success)

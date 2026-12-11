@@ -300,6 +300,42 @@
         (expect (buffer-string) :to-match "Fail in b")
         (expect buffer-read-only :to-be-truthy)))))
 
+(describe "cider-test-highlight-problems"
+  :var (results)
+  (before-each
+    (setq results (nrepl-dict "a.b-test"
+                              (nrepl-dict "passes" (list (nrepl-dict "type" "pass"))
+                                          "fails" (list (nrepl-dict "type" "fail")))))
+    (spy-on 'cider-var-info :and-return-value
+            (nrepl-dict "file" "/tmp/asked.clj" "line" 7))
+    (spy-on 'cider-find-file :and-call-fake (lambda (_) (current-buffer)))
+    (spy-on 'cider-test-highlight-problem)
+    (spy-on 'cider-test--add-fringe-indicator)
+    (spy-on 'cider--use-fringe-indicators-p :and-return-value t))
+
+  (it "finds the vars where the report says they are, without asking"
+    (with-temp-buffer
+      (cider-test-highlight-problems
+       results
+       (nrepl-dict "a.b-test"
+                   (nrepl-dict "passes" (nrepl-dict "file" "/tmp/told.clj" "line" 3)
+                               "fails" (nrepl-dict "file" "/tmp/told.clj" "line" 9))))
+      (expect 'cider-var-info :not :to-have-been-called)
+      (expect 'cider-find-file :to-have-been-called-with "/tmp/told.clj")
+      (expect 'cider-test-highlight-problem :to-have-been-called-times 1)
+      (expect 'cider-test--add-fringe-indicator
+              :to-have-been-called-with (current-buffer) 3 t)
+      (expect 'cider-test--add-fringe-indicator
+              :to-have-been-called-with (current-buffer) 9 nil)))
+
+  (it "asks the server about a var the report doesn't locate"
+    (with-temp-buffer
+      (cider-test-highlight-problems results nil)
+      (expect 'cider-var-info :to-have-been-called-with "a.b-test/fails")
+      (expect 'cider-find-file :to-have-been-called-with "/tmp/asked.clj")
+      (expect 'cider-test--add-fringe-indicator
+              :to-have-been-called-with (current-buffer) 7 nil))))
+
 (describe "cider-test-execute with streaming"
   :var (sent callback)
   (before-each
