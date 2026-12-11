@@ -36,6 +36,7 @@
 ### Changes
 
 - [#4266](https://github.com/clojure-emacs/cider/pull/4266): Take the locations of the test vars from the test report when it has them, instead of asking the server about each var after a test run.
+- [#4267](https://github.com/clojure-emacs/cider/pull/4267): Put the note of a compiler error on its code in a file that isn't open in a buffer too, using the location the stacktrace has for it.
 - [#4263](https://github.com/clojure-emacs/cider/pull/4263): Reload through cider-nrepl's `cider/reload` op in `cider-ns-refresh`, which takes the tool and the modes as options, where it picked among six ops.
 - [#4263](https://github.com/clojure-emacs/cider/pull/4263): Reload with clj-reload in `cider-ns-refresh` by default (`cider-ns-code-reload-tool`), where the default was tools.namespace: it keeps the values of `defonce`s and needs no setup.
 - [#4262](https://github.com/clojure-emacs/cider/pull/4262): Have `cider-doctor` list the features that work without their cider-nrepl op apart from the ones that are unavailable, each with what it loses, and report a server without cider-nrepl as a warning instead of an error.

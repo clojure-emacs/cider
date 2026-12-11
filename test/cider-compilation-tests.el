@@ -25,6 +25,7 @@
 
 (require 'buttercup)
 (require 'cider-compilation)
+(require 'cider-test-utils "test/utils/cider-test-utils")
 
 ;; Please, for each `describe', ensure there's an `it' block, so that its execution is visible in CI.
 
@@ -181,6 +182,106 @@ when S doesn't match."
       (expect (cider-error-test--line-num info) :to-equal 24)
       (expect (cider-error-test--col-num info) :to-equal 43)
       (expect (cider-error-test--face info) :to-equal 'cider-warning-highlight-face))))
+
+(defun cider-compilation-tests--causes (file phase)
+  "Return the causes of an error of PHASE located at line 4, column 3 of FILE."
+  (list (nrepl-dict "message" "Syntax error compiling."
+                    "file-url" (concat "file:" file)
+                    "line" 4
+                    "column" 3
+                    "phase" phase)
+        (nrepl-dict "message" "Unable to resolve symbol: nope")))
+
+(defun cider-compilation-tests--notes (file)
+  "Return the error notes in the buffer visiting FILE."
+  (when-let* ((buffer (get-file-buffer file)))
+    (with-current-buffer buffer
+      (seq-filter (lambda (o) (overlay-get o 'cider-note-p))
+                  (overlays-in (point-min) (point-max))))))
+
+(describe "cider--causes-error-info"
+  (it "takes the location of a compiler error from its cause and the reason from the next"
+    (expect (cider--causes-error-info
+             (cider-compilation-tests--causes "/p/src/a.clj" "compile-syntax-check"))
+            :to-equal '("file:/p/src/a.clj" 4 3 cider-error-highlight-face
+                        "Syntax error compiling.\nUnable to resolve symbol: nope")))
+
+  (it "has nothing for an error thrown while a file loads"
+    (expect (cider--causes-error-info
+             (cider-compilation-tests--causes "/p/src/a.clj" "execution"))
+            :to-be nil))
+
+  (it "has nothing for causes without a location"
+    (expect (cider--causes-error-info
+             (list (nrepl-dict "class" "java.lang.RuntimeException"
+                               "message" "Boom"
+                               "phase" nil)))
+            :to-be nil)))
+
+(describe "cider--handle-stacktrace-response"
+  :var (file)
+  (before-each
+    (setq file (make-temp-file "cider-compilation" nil ".clj"
+                               "(ns a)\n\n(defn broken []\n  (nope 1))\n"))
+    (spy-on 'cider--render-stacktrace-causes)
+    (spy-on 'cider--display-error-unobtrusively)
+    (spy-on 'cider-current-repl :and-return-value nil)
+    (spy-on 'cider-connection-has-capability-p :and-return-value t))
+  (after-each
+    (when-let* ((buffer (get-file-buffer file)))
+      (kill-buffer buffer))
+    (delete-file file))
+
+  (it "notes a compiler error on the code its cause locates"
+    (with-clojure-buffer "(require 'a)"
+      (cider--handle-stacktrace-response
+       (cider-compilation-tests--causes file "compile-syntax-check")
+       "compile-syntax-check" (current-buffer))
+      (let* ((notes (cider-compilation-tests--notes file))
+             (note (car notes)))
+        (expect (length notes) :to-be 1)
+        (expect (overlay-get note 'cider-note) :to-match "Unable to resolve symbol")
+        (expect (with-current-buffer (overlay-buffer note)
+                  (buffer-substring (overlay-start note) (overlay-end note)))
+                :to-equal "(nope 1)"))))
+
+  (it "leaves the code alone where the error is noted already"
+    (with-clojure-buffer "(require 'a)"
+      (cider-handle-compilation-errors
+       (format "Syntax error compiling at (%s:4:3)." file) (current-buffer) t)
+      (cider--handle-stacktrace-response
+       (cider-compilation-tests--causes file "compile-syntax-check")
+       "compile-syntax-check" (current-buffer))
+      (expect (length (cider-compilation-tests--notes file)) :to-be 1)))
+
+  (it "notes nothing for an error thrown while a file loads"
+    (with-clojure-buffer "(require 'a)"
+      (cider--handle-stacktrace-response
+       (cider-compilation-tests--causes file "execution")
+       "execution" (current-buffer))
+      (expect (cider-compilation-tests--notes file) :to-be nil))))
+
+(describe "cider-handle-compilation-errors"
+  :var (file)
+  (before-each
+    (setq file (make-temp-file "cider-compilation" nil ".clj"
+                               "(ns a)\n\n(defn broken []\n  (nope 1))\n")))
+  (after-each
+    (when-let* ((buffer (get-file-buffer file)))
+      (kill-buffer buffer))
+    (delete-file file))
+
+  (it "jumps to an error that is noted already"
+    (spy-on 'cider-jump-to)
+    (with-clojure-buffer "(require 'a)"
+      (set-window-buffer (selected-window) (current-buffer))
+      (let ((cider-auto-jump-to-error t)
+            (message (format "Syntax error compiling at (%s:4:3)." file)))
+        (cider-handle-compilation-errors message (current-buffer) t)
+        (expect 'cider-jump-to :not :to-have-been-called)
+        (cider-handle-compilation-errors message (current-buffer))
+        (expect 'cider-jump-to :to-have-been-called)
+        (expect (length (cider-compilation-tests--notes file)) :to-be 1)))))
 
 (describe "The cider compilation regexes"
   (it "Recognizes a clojure warning message"
