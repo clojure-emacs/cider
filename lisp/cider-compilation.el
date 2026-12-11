@@ -320,6 +320,13 @@ For others, pop up *cider-error* buffer."
   (cider--render-stacktrace-causes
    causes nil (member ex-phase (cider-clojure-compilation-error-phases))
    (with-current-buffer source-buffer (cider-current-repl)))
+  ;; A compiler error says where the code is in a cause.  What it printed
+  ;; had the place too, read by `cider-handle-compilation-errors', but as a
+  ;; path that only resolves against the buffers that are open.  There's no
+  ;; telling here whether the command wanted a jump, so there's none.
+  (when (buffer-live-p source-buffer)
+    (when-let* ((info (cider--causes-error-info causes)))
+      (cider--highlight-compilation-error info source-buffer 'no-jump)))
   ;; If the error is a compilation error (which we normally don't show
   ;; *cider-error* buffer for), or the error buffer is disabled, compensate for
   ;; the lack of info with a overlay error. Verify that the provided buffer is
@@ -531,29 +538,35 @@ If location could not be found, return nil."
                                       (point))))
                       (list begin end buffer))))))))))))
 
-(defun cider-handle-compilation-errors (message eval-buffer &optional no-jump)
-  "Parse a possible compiler error MESSAGE and highlight it in EVAL-BUFFER.
-If MESSAGE is an error or warning from the compiler, parse the location
-data from the message and put an overlay on the given location in the code
-buffer.
+(defun cider--highlight-compilation-error (info eval-buffer &optional no-jump)
+  "Put an overlay with the note of INFO on the code it locates.
+INFO is a list of file, line, column, face and note, as
+`cider-extract-error-info' returns it.  Does nothing where INFO locates no
+code, and leaves a note that's at the same place already as it is.
+
 If `cider-auto-jump-to-error' is enabled and not NO-JUMP, jump to the
-parsed location."
-  (when-let* ((info (cider-extract-error-info cider-compilation-regexp message))
-              (loc (cider--find-last-error-location info)))
-    (pcase-let ((`(,begin ,end ,buffer) loc)
-                (`(,_file ,_line ,_col ,face ,note) info))
-      (let ((overlay (make-overlay begin end buffer))
+location from EVAL-BUFFER."
+  (pcase-let ((`(,begin ,end ,buffer) (cider--find-last-error-location info))
+              (`(,_file ,_line ,_col ,face ,note) info))
+    (when buffer
+      (let ((overlay (unless (seq-some (lambda (o)
+                                         (and (overlay-get o 'cider-note-p)
+                                              (= (overlay-start o) begin)))
+                                       (with-current-buffer buffer
+                                         (overlays-in begin end)))
+                       (make-overlay begin end buffer)))
             (auto-jump (unless no-jump
                          (if (eq cider-auto-jump-to-error 'errors-only)
                              (not (or (eq face 'cider-warning-highlight-face)
                                       (string-match-p "warning" note)))
                            cider-auto-jump-to-error))))
-        (overlay-put overlay 'cider-note-p t)
-        (overlay-put overlay 'font-lock-face face)
-        (overlay-put overlay 'cider-note note)
-        (overlay-put overlay 'help-echo note)
-        (overlay-put overlay 'modification-hooks
-                     (list (lambda (o &rest _args) (delete-overlay o))))
+        (when overlay
+          (overlay-put overlay 'cider-note-p t)
+          (overlay-put overlay 'font-lock-face face)
+          (overlay-put overlay 'cider-note note)
+          (overlay-put overlay 'help-echo note)
+          (overlay-put overlay 'modification-hooks
+                       (list (lambda (o &rest _args) (delete-overlay o)))))
         (when auto-jump
           (with-current-buffer eval-buffer
             (push-mark)
@@ -566,6 +579,37 @@ parsed location."
             (when-let* ((win (get-buffer-window eval-buffer)))
               (with-selected-window win
                 (cider-jump-to buffer begin)))))))))
+
+(defun cider-handle-compilation-errors (message eval-buffer &optional no-jump)
+  "Parse a possible compiler error MESSAGE and highlight it in EVAL-BUFFER.
+If MESSAGE is an error or warning from the compiler, parse the location
+data from the message and put an overlay on the given location in the code
+buffer.
+If `cider-auto-jump-to-error' is enabled and not NO-JUMP, jump to the
+parsed location."
+  (when-let* ((info (cider-extract-error-info cider-compilation-regexp message)))
+    (cider--highlight-compilation-error info eval-buffer no-jump)))
+
+(defun cider--causes-error-info (causes)
+  "Return what the stacktrace CAUSES say about where compilation failed.
+A list like the one of `cider-extract-error-info', or nil when no cause
+locates a compiler error.  The compiler's exception has the place and the
+cause after it what went wrong, so the note is made of both.  An error
+thrown while a file loads is located too, but that one isn't the
+compiler's to report."
+  (when-let* ((located (seq-drop-while
+                        (lambda (cause)
+                          (nrepl-dbind-response cause (file-url file line phase)
+                            (not (and line
+                                      (or file-url file)
+                                      (member phase (cider-clojure-compilation-error-phases))))))
+                        causes)))
+    (nrepl-dbind-response (car located) (file-url file line column message)
+      (list (or file-url file) line column 'cider-error-highlight-face
+            (string-join (delq nil (list message
+                                         (when (cadr located)
+                                           (nrepl-dict-get (cadr located) "message"))))
+                         "\n")))))
 
 (provide 'cider-compilation)
 
