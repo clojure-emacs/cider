@@ -60,6 +60,13 @@ kbd:[C-M-x] from inside the enclosing form.
 
 image::cider-form-selection.gif[Evaluating the preceding form, the form at the cursor, and the top-level form]
 
+`cider-eval-dwim` (kbd:[C-c C-v s]) picks between them for you. It evaluates
+the region when one is active and the top-level form when the cursor is
+inside one. Anywhere else it evaluates what the cursor is on (a top-level
+symbol, say), and on an empty line or a comment line the form before it. That
+last part is where it differs from kbd:[C-c C-c], which goes for the _next_
+top-level form when the cursor is between two of them.
+
 .Why is the cursor _after_ the form, rather than on it?
 ****
 This is a deliberate design decision rather than an accident, and it long

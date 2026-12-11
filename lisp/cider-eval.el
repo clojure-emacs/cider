@@ -1341,14 +1341,45 @@ buffer, else display in a popup buffer."
                    :type 'cider-fragile))))
 
 (defun cider-eval-dwim (&optional debug-it)
-  "If no region is active, call `cider-eval-defun-at-point' with DEBUG-IT.
-If a region is active, run `cider-eval-region'.
-Inside a `comment' form the enclosed form is evaluated - a property of
-`cider-defun-at-point', shared by the whole defun-operating family."
+  "Evaluate the region, the toplevel form or the expression at point.
+If a region is active, run `cider-eval-region'.  If point is in a toplevel
+form or right after one, call `cider-eval-defun-at-point' with DEBUG-IT;
+inside a `comment' form that's the enclosed form, see
+`cider-defun-at-point'.
+
+Anywhere else the expression at point is evaluated: a symbol or another
+atom, or the form that starts there.  Where there is none (on the empty line
+after a form, say, or in a comment) it's the form preceding point, and not
+the next toplevel form, which `cider-eval-defun-at-point' would pick.
+DEBUG-IT is ignored there."
   (interactive "P")
-  (if (use-region-p)
-      (cider-eval-region (region-beginning) (region-end))
-    (cider-eval-defun-at-point debug-it)))
+  (cond
+   ((use-region-p)
+    (cider-eval-region (region-beginning) (region-end)))
+   ((cider--eval-dwim-defun-p)
+    (cider-eval-defun-at-point debug-it))
+   ;; a toplevel string: the sexp at point would be one of its words
+   ((cider-in-string-p)
+    (save-excursion
+      (goto-char (nth 8 (syntax-ppss)))
+      (cider-eval-sexp-at-point)))
+   ;; likewise in a comment, which has the next form to offer when it's
+   ;; ahead of every form in the buffer
+   ((cider-in-comment-p)
+    (if (cider--last-sexp-bounds)
+        (cider-eval-last-sexp)
+      (cider-eval-defun-at-point debug-it)))
+   (t (cider-eval-sexp-at-point))))
+
+(defun cider--eval-dwim-defun-p ()
+  "Return non-nil when `cider-eval-dwim' is to evaluate the toplevel form.
+That's inside of a form, right after the delimiter that closes one and
+before a form that's discarded with #_, which evaluates the form itself."
+  (let ((ppss (syntax-ppss)))
+    (or (> (car ppss) 0)
+        (and (not (nth 8 ppss))
+             (or (looking-at-p "#_")
+                 (eq (char-syntax (or (char-before) ?\s)) ?\)))))))
 
 (defun cider-eval-defun-at-point (&optional debug-it)
   "Evaluate the current toplevel form, and print result in the minibuffer.
@@ -1718,7 +1749,7 @@ zprint, or a custom var) for this invocation only."
 (transient-define-prefix cider-eval-menu ()
   "Transient menu for CIDER's evaluation commands."
   [["Evaluate"
-    ("s" "Dwim (region or defun)" cider-eval-dwim)
+    ("s" "Dwim (region, defun or sexp)" cider-eval-dwim)
     ("e" "Last sexp" cider-eval-last-sexp)
     ("d" "Defun at point" cider-eval-defun-at-point)
     ("v" "Sexp at point" cider-eval-sexp-at-point)
