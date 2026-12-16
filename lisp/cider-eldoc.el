@@ -87,14 +87,10 @@ displayed.  When nil, always display eldoc for first symbol of the sexp."
   :group 'cider
   :package-version '(cider . "0.13.0"))
 
-(defcustom cider-eldoc-display-context-dependent-info nil
-  "When non-nil, display context dependent info in the eldoc where possible.
-CIDER will try to add expected function arguments based on the current context,
-for example for the datomic.api/q function where it will show the expected
-inputs of the query at point."
-  :type 'boolean
-  :group 'cider
-  :package-version '(cider . "0.15.0"))
+(defvar cider-eldoc-display-context-dependent-info nil)
+(make-obsolete-variable 'cider-eldoc-display-context-dependent-info
+                        "the inputs of Datomic queries are no longer shown as eldoc."
+                        "2.1.0")
 
 (defun cider--eldoc-format-class-names (class-names)
   "Return a formatted CLASS-NAMES prefix string.
@@ -462,22 +458,9 @@ symbol.  Returns nil when a server lookup is needed."
                             "doc-block-tags-fragments" (nrepl-dict-get eldoc-info
                                                                        "doc-block-tags-fragments")
                             "type" type)))
-    ;; add context dependent args if requested by defcustom
-    ;; do not cache this eldoc info to avoid showing info
-    ;; of the previous context
-    (if cider-eldoc-display-context-dependent-info
-        (cond
-         ;; add inputs of datomic query
-         ((and (equal ns-or-class "datomic.api")
-               (equal name-or-member "q"))
-          (cider-plist-put eldoc-plist "arglists"
-                           (cider--eldoc-add-datomic-query-inputs-to-arglists
-                            (cider-plist-get eldoc-plist "arglists"))))
-         ;; if none of the clauses is successful, do cache the eldoc
-         (t (setq cider-eldoc-last-symbol (list thing eldoc-plist))))
-      ;; middleware eldoc lookups are expensive, so we cache the last lookup.
-      ;; This eliminates the need for extra middleware requests within the same sexp.
-      (setq cider-eldoc-last-symbol (list thing eldoc-plist)))
+    ;; middleware eldoc lookups are expensive, so we cache the last lookup.
+    ;; This eliminates the need for extra middleware requests within the same sexp.
+    (setq cider-eldoc-last-symbol (list thing eldoc-plist))
     eldoc-plist))
 
 (defun cider-eldoc-info (thing)
@@ -623,24 +606,6 @@ Only useful for interop forms.  Clojure forms would be returned unchanged."
 (defun cider--eldoc-edn-file-p (file-name)
   "Check whether FILE-NAME is representing an EDN file."
   (and file-name (equal (file-name-extension file-name) "edn")))
-
-(defun cider--eldoc-add-datomic-query-inputs-to-arglists (arglists)
-  "Add the expected inputs of the datomic query to the ARGLISTS."
-  (if (cider-second-sexp-in-list)
-      (let* ((query (cider-second-sexp-in-list))
-             (query-inputs (nrepl-dict-get
-                            (cider-sync-request:eldoc-datomic-query query)
-                            "inputs")))
-        (if query-inputs
-            (thread-first
-              (thread-last arglists
-                           (car)
-                           (remove "&")
-                           (remove "inputs"))
-              (append (car query-inputs))
-              (list))
-          arglists))
-    arglists))
 
 (defun cider-eldoc--render (sexp-eldoc-info)
   "Render SEXP-ELDOC-INFO into an eldoc string, or nil when there's nothing."

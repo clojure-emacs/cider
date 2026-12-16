@@ -35,6 +35,7 @@
 
 ### Changes
 
+- [#4270](https://github.com/clojure-emacs/cider/pull/4270): Stop showing the inputs of Datomic queries in the eldoc of `datomic.api/q`; `cider-eldoc-display-context-dependent-info` is obsolete and does nothing.
 - [#4269](https://github.com/clojure-emacs/cider/pull/4269): Run the tests of the project through cider-nrepl's `cider/test` op too, where it's 0.66 or newer, instead of the deprecated `cider/test-all`.
 - [#4266](https://github.com/clojure-emacs/cider/pull/4266): Take the locations of the test vars from the test report when it has them, instead of asking the server about each var after a test run.
 - [#4267](https://github.com/clojure-emacs/cider/pull/4267): Put the note of a compiler error on its code in a file that isn't open in a buffer too, using the location the stacktrace has for it.
