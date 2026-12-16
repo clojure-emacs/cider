@@ -35,6 +35,7 @@
 
 ### Changes
 
+- [#4269](https://github.com/clojure-emacs/cider/pull/4269): Run the tests of the project through cider-nrepl's `cider/test` op too, where it's 0.66 or newer, instead of the deprecated `cider/test-all`.
 - [#4266](https://github.com/clojure-emacs/cider/pull/4266): Take the locations of the test vars from the test report when it has them, instead of asking the server about each var after a test run.
 - [#4267](https://github.com/clojure-emacs/cider/pull/4267): Put the note of a compiler error on its code in a file that isn't open in a buffer too, using the location the stacktrace has for it.
 - [#4263](https://github.com/clojure-emacs/cider/pull/4263): Reload through cider-nrepl's `cider/reload` op in `cider-ns-refresh`, which takes the tool and the modes as options, where it picked among six ops.
