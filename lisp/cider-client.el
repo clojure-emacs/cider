@@ -1077,16 +1077,6 @@ This positional form is kept for backward compatibility; new code should
 prefer the keyword-argument `cider-eldoc-request'."
   (cider-eldoc-request :sym symbol :class class :member member :context context))
 
-(defun cider-sync-request:eldoc-datomic-query (symbol)
-  "Send \"eldoc-datomic-query\" op with parameter SYMBOL."
-  (when-let* ((eldoc (thread-first `("op" "cider/eldoc-datomic-query"
-                                     "ns" ,(cider-current-ns)
-                                     ,@(when symbol `("sym" ,symbol)))
-                                   (cider-nrepl-sync-request :abort-on-input 'abort-on-input))))
-    (if (member "no-eldoc" (nrepl-dict-get eldoc "status"))
-        nil
-      eldoc)))
-
 (defun cider-sync-request:spec-list (&optional filter-regex)
   "Get a list of the available specs in the registry.
 Optional argument FILTER-REGEX filters specs.  By default, all specs are
