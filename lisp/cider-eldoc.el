@@ -194,7 +194,8 @@ Otherwise, only the docstring is returned."
 
      ;; If the var is in current namespace, we try to truncate the var by
      ;; skipping the namespace from the returned eldoc string
-     ((and (string-equal ns (cider-current-ns))
+     ((and (stringp ns)
+           (string-equal ns (cider-current-ns))
            (<= (- (length var) (length ns)) ea-var))
       (format "%s: %s"
               (replace-regexp-in-string (format "%s/" ns) "" var)
@@ -233,7 +234,8 @@ arglists.  ELDOC-INFO is a p-list containing the eldoc information."
         (arglists (cider-plist-get eldoc-info "arglists")))
     (format "%s: %s"
             (cider-eldoc-format-thing ns symbol thing 'fn)
-            (cider-eldoc-format-arglist arglists pos))))
+            (cider-eldoc-format-arglist arglists pos
+                                        (cider-plist-get eldoc-info "argtypes")))))
 
 (defun cider-eldoc-format-special-form (thing pos eldoc-info)
   "Return the formatted eldoc string for a special-form.
@@ -251,40 +253,48 @@ information."
             (cider-eldoc-format-thing ns special-form-symbol thing 'fn)
             (cider-eldoc-format-arglist arglists pos))))
 
-(defun cider-highlight-args (arglist pos)
+(defun cider-highlight-args (arglist pos &optional types)
   "Format the function ARGLIST for eldoc.
-POS is the index of the currently highlighted argument."
+POS is the index of the currently highlighted argument.  TYPES, when given,
+holds the type of each argument of ARGLIST, an empty string where it has
+none: a type goes before its argument, as a type hint."
   (let* ((rest-pos (cider--find-rest-args-position arglist))
          (i 0))
     (mapconcat
      (lambda (arg)
-       (let ((argstr (format "%s" arg)))
+       (let ((argstr (format "%s" arg))
+             (type (pop types)))
          (if (string= arg "&")
              argstr
            (prog1
-               (if (or (= (1+ i) pos)
-                       (and rest-pos
-                            (> (1+ i) rest-pos)
-                            (> pos rest-pos)))
-                   (propertize argstr 'face
-                               'eldoc-highlight-function-argument)
-                 argstr)
+               (concat
+                (when (and type (not (string-empty-p type)))
+                  (concat (propertize (concat "^" type) 'face 'font-lock-type-face) " "))
+                (if (or (= (1+ i) pos)
+                        (and rest-pos
+                             (> (1+ i) rest-pos)
+                             (> pos rest-pos)))
+                    (propertize argstr 'face
+                                'eldoc-highlight-function-argument)
+                  argstr))
              (setq i (1+ i)))))) arglist " ")))
 
 (defun cider--find-rest-args-position (arglist)
   "Find the position of & in the ARGLIST vector."
   (seq-position arglist "&"))
 
-(defun cider-highlight-arglist (arglist pos)
+(defun cider-highlight-arglist (arglist pos &optional types)
   "Format the ARGLIST for eldoc.
-POS is the index of the argument to highlight."
-  (concat "[" (cider-highlight-args arglist pos) "]"))
+POS is the index of the argument to highlight.  TYPES holds the types of the
+arguments, see `cider-highlight-args'."
+  (concat "[" (cider-highlight-args arglist pos types) "]"))
 
-(defun cider-eldoc-format-arglist (arglist pos)
+(defun cider-eldoc-format-arglist (arglist pos &optional argtypes)
   "Format all the ARGLIST for eldoc.
-POS is the index of current argument."
+POS is the index of current argument.  ARGTYPES, when given, holds the
+types of the arguments of each of the ARGLIST, in the same order."
   (concat "("
-          (mapconcat (lambda (args) (cider-highlight-arglist args pos))
+          (mapconcat (lambda (args) (cider-highlight-arglist args pos (pop argtypes)))
                      arglist
                      " ")
           ")"))
@@ -333,7 +343,8 @@ It can be `fn', `special-form', `macro', `method' or `var'."
         ("special-form" 'special-form)
         ("macro" 'macro)
         ("method" 'method)
-        ("variable" 'var))
+        ((or "variable" "namespace" "class" "field" "static-field") 'var)
+        ((or "static-method" "constructor") 'method))
       'fn))
 
 (defun cider-eldoc-info-at-point (k)
@@ -401,7 +412,8 @@ point has a valid eldoc, use that; otherwise use the first symbol of the sexp."
 
 (defun cider-eldoc--lookup-applicable-p (thing)
   "Return non-nil when an eldoc lookup makes sense for THING."
-  (and (or (cider-nrepl-op-supported-p "cider/eldoc")
+  (and (or (cider-eldoc--use-info-view-p)
+           (cider-nrepl-op-supported-p "cider/eldoc")
            (cider-nrepl-op-supported-p "lookup"))
        thing
        ;; ignore blank things
@@ -415,6 +427,13 @@ point has a valid eldoc, use that; otherwise use the first symbol of the sexp."
        ;; ignore numbers
        (not (string-match-p "^[0-9]" thing))))
 
+(defun cider-eldoc--constructor-info (thing)
+  "Return an eldoc plist for THING if it reads as `Classname.', else nil.
+It stands for constructors that nothing is known of."
+  (when (string-match-p "^[A-Z].+\\.$" thing)
+    (list "symbol" thing "type" "function"
+          "arglists" '(("args*")))))
+
 (defun cider-eldoc--local-info (thing)
   "Return a locally-computed eldoc plist for THING, without an nREPL round-trip.
 Handles map-access keywords, `Classname.' constructors, and the cached last
@@ -424,16 +443,51 @@ symbol.  Returns nil when a server lookup is needed."
    ((string-prefix-p ":" thing)
     (list "symbol" thing "type" "function"
           "arglists" '(("map") ("map" "not-found"))))
-   ;; handle Classname. by displaying the eldoc for new
-   ((string-match-p "^[A-Z].+\\.$" thing)
-    (list "symbol" thing "type" "function"
-          "arglists" '(("args*"))))
+   ;; handle Classname. by displaying the eldoc for new, unless the server
+   ;; knows the constructors of the class
+   ((not (cider-eldoc--use-info-view-p))
+    (cider-eldoc--constructor-info thing))
    ;; reuse the cached lookup (see `cider-eldoc--build-info')
    ((equal thing (car cider-eldoc-last-symbol))
     (cadr cider-eldoc-last-symbol))))
 
+(defun cider-eldoc--signature-plist (signature)
+  "Return the eldoc plist for SIGNATURE.
+That's what `cider/info' says of a symbol with the \"eldoc\" view: its
+\"name\", its \"kind\", the \"ns\" or \"class\" it comes from (or the
+\"classes\", for a member that more than one of them has), its \"arglists\"
+with the \"argtypes\" of a Java member next to them, and its \"doc\"."
+  (nrepl-dbind-response signature (name kind ns class classes arglists argtypes doc)
+    (let ((owner (or ns class classes)))
+      (list "ns" (unless (member kind '("namespace" "class")) owner)
+            "symbol" (pcase kind
+                       ("method" (concat "." name))
+                       ("field" (concat ".-" name))
+                       ("constructor" "new")
+                       ("class" class)
+                       (_ name))
+            "arglists" arglists
+            "argtypes" argtypes
+            "docstring" doc
+            "doc-fragments" (nrepl-dict-get signature "doc-fragments")
+            "doc-first-sentence-fragments" (nrepl-dict-get signature
+                                                           "doc-first-sentence-fragments")
+            "doc-block-tags-fragments" (nrepl-dict-get signature
+                                                       "doc-block-tags-fragments")
+            "type" kind))))
+
 (defun cider-eldoc--build-info (thing eldoc-info)
   "Build (and cache) the eldoc plist for THING from the ELDOC-INFO response dict."
+  (if (nrepl-dict-get eldoc-info "kind")
+      (let ((eldoc-plist (cider-eldoc--signature-plist eldoc-info)))
+        (setq cider-eldoc-last-symbol (list thing eldoc-plist))
+        eldoc-plist)
+    (cider-eldoc--build-legacy-info thing eldoc-info)))
+
+(defun cider-eldoc--build-legacy-info (thing eldoc-info)
+  "Build (and cache) the eldoc plist for THING from ELDOC-INFO.
+ELDOC-INFO is the response of the \"cider/eldoc\" op, or one made to look
+like it (see `cider-eldoc--lookup-response')."
   (let* ((arglists (nrepl-dict-get eldoc-info "eldoc"))
          (docstring (nrepl-dict-get eldoc-info "docstring"))
          (type (nrepl-dict-get eldoc-info "type"))
@@ -472,20 +526,51 @@ immediate result."
   (let ((thing (cider-eldoc--convert-ns-keywords thing)))
     (when (cider-eldoc--lookup-applicable-p thing)
       (or (cider-eldoc--local-info thing)
-          (when-let* ((eldoc-info
-                       (if (cider-eldoc--use-lookup-p)
-                           (cider-eldoc--lookup-response
-                            (cider-sync-request:lookup thing nil 'abort-on-input))
-                         (cider-eldoc-request
+          (if-let* ((eldoc-info
+                     (cond
+                      ((cider-eldoc--use-info-view-p)
+                       (cider-eldoc--signature-response
+                        (cider-nrepl-sync-request
+                         (cider-eldoc--signature-request thing)
+                         :connection (cider-current-repl)
+                         :abort-on-input 'abort-on-input)))
+                      ((cider-eldoc--use-lookup-p)
+                       (cider-eldoc--lookup-response
+                        (cider-sync-request:lookup thing nil 'abort-on-input)))
+                      (t (cider-eldoc-request
                           :sym thing
-                          :context (cider-completion-get-context t)))))
-            (cider-eldoc--build-info thing eldoc-info))))))
+                          :context (cider-completion-get-context t))))))
+              (cider-eldoc--build-info thing eldoc-info)
+            ;; a class the server knows nothing of
+            (cider-eldoc--constructor-info thing))))))
+
+(defun cider-eldoc--use-info-view-p ()
+  "Return non-nil when the server says what to show as eldoc in its info op.
+That's cider-nrepl 0.66 and newer, whose \"cider/info\" op takes a view."
+  (when-let* ((repl (cider-current-repl))
+              (version (nrepl-dict-get (nrepl-aux-info "cider-version" repl)
+                                       "version-string")))
+    (ignore-errors (version<= "0.66.0-alpha2" version))))
+
+(defun cider-eldoc--signature-request (thing)
+  "Return the request for what to show of THING as eldoc."
+  `("op" "cider/info"
+    "view" "eldoc"
+    "ns" ,(cider-current-ns)
+    "sym" ,thing
+    "context" ,(cider-completion-get-context t)))
+
+(defun cider-eldoc--signature-response (response)
+  "Return RESPONSE, an answer to a signature request, or nil if it has nothing."
+  (when (and response (nrepl-dict-get response "kind"))
+    response))
 
 (defun cider-eldoc--use-lookup-p ()
   "Return non-nil when eldoc has to make do with nREPL's own lookup op.
 That's the case when the server has no eldoc op, which comes with
 cider-nrepl."
-  (and (not (cider-nrepl-op-supported-p "cider/eldoc"))
+  (and (not (cider-eldoc--use-info-view-p))
+       (not (cider-nrepl-op-supported-p "cider/eldoc"))
        (cider-nrepl-op-supported-p "lookup")))
 
 (defun cider-eldoc--parse-arglists (arglists-str)
@@ -545,22 +630,26 @@ forms, but nothing of the host platform."
                             (t "variable")))))))
 
 (defun cider-eldoc--request-async (thing k)
-  "Request `cider/eldoc' for THING asynchronously and call K with the dict or nil.
+  "Request the eldoc of THING asynchronously and call K with the dict or nil.
 Unlike the synchronous path this never blocks Emacs, so it needs no
-`abort-on-input'.  A server without the op is asked to look THING up
-instead (see `cider-eldoc--use-lookup-p')."
+`abort-on-input'.  The request is the info op's eldoc view where the server
+has it (see `cider-eldoc--use-info-view-p'), else `cider/eldoc', and a
+server without that is asked to look THING up instead (see
+`cider-eldoc--use-lookup-p')."
   (if-let* ((connection (cider-current-repl)))
       (let ((accumulated nil)
+            (view (cider-eldoc--use-info-view-p))
             (lookup (cider-eldoc--use-lookup-p)))
         (cider-nrepl-send-request
-         (if lookup
-             `("op" "lookup"
+         (cond
+          (view (cider-eldoc--signature-request thing))
+          (lookup `("op" "lookup"
+                    "ns" ,(cider-current-ns)
+                    "sym" ,thing))
+          (t `("op" "cider/eldoc"
                "ns" ,(cider-current-ns)
-               "sym" ,thing)
-           `("op" "cider/eldoc"
-             "ns" ,(cider-current-ns)
-             "sym" ,thing
-             "context" ,(cider-completion-get-context t)))
+               "sym" ,thing
+               "context" ,(cider-completion-get-context t))))
          (lambda (response)
            (nrepl-dbind-response response (status id)
              (setq accumulated (if accumulated
@@ -574,6 +663,7 @@ instead (see `cider-eldoc--use-lookup-p')."
                ;; Like the synchronous `cider-sync-request:eldoc', treat
                ;; `no-eldoc' as no info, so callers fall back.
                (funcall k (cond
+                           (view (cider-eldoc--signature-response accumulated))
                            (lookup (cider-eldoc--lookup-response
                                     (nrepl-dict-get accumulated "info")))
                            ((not (member "no-eldoc"
@@ -595,8 +685,10 @@ arrives, so this never blocks the eldoc hot path."
         (cider-eldoc--request-async
          thing
          (lambda (eldoc-info)
-           (funcall k (when eldoc-info
-                        (cider-eldoc--build-info thing eldoc-info)))))))))
+           (funcall k (if eldoc-info
+                          (cider-eldoc--build-info thing eldoc-info)
+                        ;; a class the server knows nothing of
+                        (cider-eldoc--constructor-info thing)))))))))
 
 (defun cider--eldoc-remove-dot (sym)
   "Remove the preceding \".\" from a namespace qualified SYM and return sym.

@@ -448,7 +448,158 @@ Relies on the spied `cider-eldoc-info-async' invoking its callback synchronously
     (spy-on 'cider-nrepl-op-supported-p :and-return-value t)
     (expect (cider-eldoc--use-lookup-p) :not :to-be-truthy)))
 
+(describe "cider-eldoc--use-info-view-p"
+  (before-each
+    (spy-on 'cider-current-repl :and-return-value 'repl))
+
+  (it "is for a cider-nrepl whose info op takes a view"
+    (dolist (version '("0.66.0-alpha2" "0.66.0" "1.0.0"))
+      (spy-on 'nrepl-aux-info :and-return-value (nrepl-dict "version-string" version))
+      (expect (cider-eldoc--use-info-view-p) :to-be-truthy)))
+
+  (it "leaves an older cider-nrepl and other servers alone"
+    (dolist (version '("0.66.0-alpha1" "0.65.1" nil "TODO"))
+      (spy-on 'nrepl-aux-info :and-return-value (when version (nrepl-dict "version-string" version)))
+      (expect (cider-eldoc--use-info-view-p) :not :to-be-truthy))))
+
+(describe "cider-eldoc-info"
+  (before-each
+    (spy-on 'cider-current-repl :and-return-value 'repl)
+    (spy-on 'cider-current-ns :and-return-value "user")
+    (spy-on 'cider-completion-get-context :and-return-value "nil")
+    (spy-on 'cider-eldoc--use-info-view-p :and-return-value t))
+
+  (it "asks the info op for its eldoc view where the server has it"
+    (spy-on 'cider-nrepl-sync-request :and-return-value
+            (nrepl-dict "status" '("done") "name" "String" "kind" "constructor"
+                        "class" "java.lang.String" "arglists" '(() ("original"))))
+    (with-temp-buffer
+      (let ((info (cider-eldoc-info "String.")))
+        (expect (lax-plist-get (car (spy-calls-args-for 'cider-nrepl-sync-request 0)) "view")
+                :to-equal "eldoc")
+        (expect (cider-plist-get info "symbol") :to-equal "new")
+        (expect (cider-plist-get info "arglists") :to-equal '(() ("original"))))))
+
+  (it "still shows something for the constructor of a class the server doesn't know"
+    (spy-on 'cider-nrepl-sync-request :and-return-value
+            (nrepl-dict "status" '("done" "no-info")))
+    (with-temp-buffer
+      (expect (cider-plist-get (cider-eldoc-info "Unknown.") "arglists") :to-equal '(("args*")))
+      (expect (cider-eldoc-info "unknown") :to-be nil))))
+
+(describe "cider-eldoc--signature-plist"
+  (it "keeps a var with its namespace"
+    (let ((info (cider-eldoc--signature-plist
+                 (nrepl-dict "name" "map" "kind" "function" "ns" "clojure.core"
+                             "arglists" '(("f") ("f" "coll")) "doc" "Maps."))))
+      (expect (cider-plist-get info "ns") :to-equal "clojure.core")
+      (expect (cider-plist-get info "symbol") :to-equal "map")
+      (expect (cider-plist-get info "arglists") :to-equal '(("f") ("f" "coll")))
+      (expect (cider-plist-get info "docstring") :to-equal "Maps.")
+      (expect (cider-eldoc-thing-type info) :to-be 'fn)))
+
+  (it "names the members of a class the way they're called"
+    (dolist (case '(("method" "length" ".length")
+                    ("static-method" "parseInt" "parseInt")
+                    ("field" "x" ".-x")
+                    ("static-field" "MAX_VALUE" "MAX_VALUE")
+                    ("constructor" "String" "new")))
+      (let ((info (cider-eldoc--signature-plist
+                   (nrepl-dict "name" (nth 1 case) "kind" (nth 0 case) "class" "java.lang.String"))))
+        (expect (cider-plist-get info "ns") :to-equal "java.lang.String")
+        (expect (cider-plist-get info "symbol") :to-equal (nth 2 case)))))
+
+  (it "keeps all the classes of a member that more than one has"
+    (let ((info (cider-eldoc--signature-plist
+                 (nrepl-dict "name" "length" "kind" "method"
+                             "classes" '("java.lang.String" "java.lang.StringBuilder")))))
+      (expect (cider-plist-get info "ns") :to-equal '("java.lang.String" "java.lang.StringBuilder"))))
+
+  (it "shows a class and a namespace by their names alone"
+    (let ((class (cider-eldoc--signature-plist
+                  (nrepl-dict "name" "String" "kind" "class" "class" "java.lang.String")))
+          (ns (cider-eldoc--signature-plist
+               (nrepl-dict "name" "clojure.string" "kind" "namespace" "ns" "clojure.string"))))
+      (expect (cider-plist-get class "ns") :to-be nil)
+      (expect (cider-plist-get class "symbol") :to-equal "java.lang.String")
+      (expect (cider-eldoc-thing-type class) :to-be 'var)
+      (expect (cider-plist-get ns "ns") :to-be nil)
+      (expect (cider-plist-get ns "symbol") :to-equal "clojure.string"))))
+
+(describe "cider-eldoc--render with a signature"
+  (before-each
+    (spy-on 'cider-current-ns :and-return-value "user"))
+
+  (it "shows a static method under its class, with the types of its arguments"
+    (let ((info (cider-eldoc--signature-plist
+                 (nrepl-dict "name" "parseInt" "kind" "static-method" "class" "java.lang.Integer"
+                             "arglists" '(("s") ("s" "radix"))
+                             "argtypes" '(("String") ("String" "int"))))))
+      (expect (substring-no-properties
+               (cider-eldoc--render (list "eldoc-info" info "thing" "Integer/parseInt" "pos" 0)))
+              :to-equal "java.lang.Integer/parseInt: ([^String s] [^String s ^int radix])")))
+
+  (it "leaves an argument without a type alone"
+    (let ((info (cider-eldoc--signature-plist
+                 (nrepl-dict "name" "length" "kind" "method" "class" "java.lang.String"
+                             "arglists" '(("this")) "argtypes" '((""))))))
+      (expect (substring-no-properties
+               (cider-eldoc--render (list "eldoc-info" info "thing" ".length" "pos" 1)))
+              :to-equal "java.lang.String/.length: ([this])")))
+
+  (it "shows the constructors of a class"
+    (let ((info (cider-eldoc--signature-plist
+                 (nrepl-dict "name" "String" "kind" "constructor" "class" "java.lang.String"
+                             "arglists" '(() ("original")) "argtypes" '(() ("String"))))))
+      (expect (substring-no-properties
+               (cider-eldoc--render (list "eldoc-info" info "thing" "String." "pos" 0)))
+              :to-equal "java.lang.String/new: ([] [^String original])")))
+
+  (it "shows a static field by its docstring"
+    (let ((eldoc-echo-area-use-multiline-p t)
+          (info (cider-eldoc--signature-plist
+                 (nrepl-dict "name" "MAX_VALUE" "kind" "static-field" "class" "java.lang.Integer"
+                             "doc" "The largest int."))))
+      (expect (substring-no-properties
+               (cider-eldoc--render (list "eldoc-info" info "thing" "Integer/MAX_VALUE" "pos" 0)))
+              :to-equal "java.lang.Integer/MAX_VALUE: The largest int."))))
+
 (describe "cider-eldoc--request-async"
+  (before-each
+    (spy-on 'nrepl-aux-info))
+
+  (it "asks the info op for its eldoc view where the server has it"
+    (let (request result)
+      (spy-on 'cider-current-repl :and-return-value 'repl)
+      (spy-on 'cider-current-ns :and-return-value "user")
+      (spy-on 'cider-completion-get-context :and-return-value "nil")
+      (spy-on 'cider-eldoc--use-info-view-p :and-return-value t)
+      (spy-on 'nrepl--mark-id-completed)
+      (spy-on 'cider-nrepl-send-request :and-call-fake
+              (lambda (req callback &rest _)
+                (setq request req)
+                (funcall callback
+                         (nrepl-dict "id" "1" "status" '("done")
+                                     "name" "inc" "kind" "function" "ns" "clojure.core"
+                                     "arglists" '(("x"))))))
+      (cider-eldoc--request-async "inc" (lambda (r) (setq result r)))
+      (expect (lax-plist-get request "op") :to-equal "cider/info")
+      (expect (lax-plist-get request "view") :to-equal "eldoc")
+      (expect (nrepl-dict-get result "arglists") :to-equal '(("x")))))
+
+  (it "calls back with nil when the info op knows nothing of the symbol"
+    (let ((result 'unset))
+      (spy-on 'cider-current-repl :and-return-value 'repl)
+      (spy-on 'cider-current-ns :and-return-value "user")
+      (spy-on 'cider-completion-get-context :and-return-value "nil")
+      (spy-on 'cider-eldoc--use-info-view-p :and-return-value t)
+      (spy-on 'nrepl--mark-id-completed)
+      (spy-on 'cider-nrepl-send-request :and-call-fake
+              (lambda (_req callback &rest _)
+                (funcall callback (nrepl-dict "id" "1" "status" '("done" "no-info")))))
+      (cider-eldoc--request-async "nope" (lambda (r) (setq result r)))
+      (expect result :to-be nil)))
+
   (it "retires the request id and calls back once done"
     (spy-on 'cider-current-repl :and-return-value 'conn)
     (spy-on 'cider-current-ns :and-return-value "user")
