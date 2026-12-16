@@ -375,7 +375,8 @@ or nREPL's own lookup when that is all the server has."
      ns name
      (equal (get-text-property 0 'type thing) "macro")
      (format "(%s)" (string-join (get-text-property 0 'arglists thing) " "))))
-   ((cider-nrepl-op-supported-p "cider/eldoc")
+   ((or (cider-eldoc--use-info-view-p)
+        (cider-nrepl-op-supported-p "cider/eldoc"))
     (when-let* ((eldoc-info (cider-eldoc-info thing)))
       (let* ((ns (cider-plist-get eldoc-info "ns"))
              (symbol (cider-plist-get eldoc-info "symbol"))
@@ -383,7 +384,8 @@ or nREPL's own lookup when that is all the server has."
         (format "%s: %s"
                 (cider-eldoc-format-thing ns symbol thing
                                           (cider-eldoc-thing-type eldoc-info))
-                (cider-eldoc-format-arglist arglists 0)))))
+                (cider-eldoc-format-arglist arglists 0
+                                            (cider-plist-get eldoc-info "argtypes"))))))
    ((cider-nrepl-op-supported-p "lookup")
     (when-let* ((info (cider-sync-request:lookup thing nil 'abort-on-input))
                 (arglists (nrepl-dict-get info "arglists-str")))
