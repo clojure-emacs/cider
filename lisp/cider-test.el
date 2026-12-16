@@ -981,6 +981,18 @@ The selectors can be either keywords or strings."
     (cider-read-from-minibuffer message nil nil nil
                                 'cider-test-selector-history))))
 
+(defun cider-test--run-op (ns repl)
+  "The op that runs the tests of NS on REPL, with NS as `cider-test-execute' takes it.
+The \"cider/test\" op of a cider-nrepl older than 0.66 runs the tests of one
+namespace only, and \"cider/test-all\" the ones of the project."
+  (cond ((eq ns :non-passing) "cider/retest")
+        ((stringp ns) "cider/test")
+        (t (let ((version (nrepl-dict-get (nrepl-aux-info "cider-version" repl)
+                                          "version-string")))
+             (if (and version (ignore-errors (version<= "0.66.0-alpha1" version)))
+                 "cider/test"
+               "cider/test-all")))))
+
 (defun cider-test-execute (ns &optional tests silent prompt-for-filters)
   "Run tests for NS, which may be a keyword, optionally specifying TESTS.
 This tests a single NS, or multiple namespaces when using keywords `:project',
@@ -1024,10 +1036,7 @@ running them."
         (let* ((retest? (eq :non-passing ns))
                ;; the report buffer a streamed run has put failures into
                (streamed-report nil)
-               (request `("op" ,(cond ((stringp ns)         "cider/test")
-                                      ((eq :project ns)     "cider/test-all")
-                                      ((eq :loaded ns)      "cider/test-all")
-                                      (retest?              "cider/retest")))))
+               (request `("op" ,(cider-test--run-op ns conn))))
           ;; we add optional parts of the request only when relevant
           (when (and (listp include-selectors) include-selectors)
             (setq request (append request `("include" ,include-selectors))))

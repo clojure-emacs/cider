@@ -204,7 +204,7 @@ Leftover deprecated settings are a frequent cause of upgrade surprises."
     ("cider/get-state" "dynamic font-locking and indentation"
      nil "only the namespaces of open buffers and the ones they alias")
     ("cider/analyze-last-stacktrace" "error rendering")
-    ("cider/test-all" "test runner")
+    ("cider/test" "test runner")
     ("cider/fn-refs" "xref / find references")
     ("cider/out-subscribe" "server output streaming"))
   "Representative cider-nrepl ops, the feature each enables and its stand-in.
