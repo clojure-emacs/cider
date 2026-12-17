@@ -259,12 +259,12 @@ buffers linked to the REPL that are affected by the change get their
 font-locking refreshed."
   (unless (nrepl-dict-empty-p changed-namespaces)
     (setq cider-repl-ns-cache (nrepl-dict-merge cider-repl-ns-cache changed-namespaces))
+    ;; Metadata changed, so signatures may have changed too.
+    (cider-eldoc-clear-cache)
     (let ((this-repl (current-buffer)))
       (dolist (b (buffer-list))
         (with-current-buffer b
           (when (cider-repl--linked-buffer-p this-repl)
-            ;; Metadata changed, so signatures may have changed too.
-            (setq cider-eldoc-last-symbol nil)
             (when-let* ((ns-dict (or (nrepl-dict-get changed-namespaces (cider-current-ns))
                                      (let ((ns-dict (cider-resolve--get-in (cider-current-ns))))
                                        (when (seq-find (lambda (ns) (nrepl-dict-get changed-namespaces ns))

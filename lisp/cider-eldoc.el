@@ -54,6 +54,55 @@
 
 (defvar-local cider-eldoc-last-symbol nil
   "The eldoc information for the last symbol we checked.")
+(make-obsolete-variable 'cider-eldoc-last-symbol
+                        "eldoc remembers more than the last symbol now." "2.1.0")
+
+(defvar cider-eldoc--cache-tick 0
+  "Counts the times the signatures of symbols may have changed.
+See `cider-eldoc-clear-cache'.")
+
+(defvar-local cider-eldoc--cache nil
+  "What the server said of the symbols eldoc asked it about in this buffer.
+A cons of the `cider-eldoc--cache-tick' it goes with and a hash table from
+a key (see `cider-eldoc--cache-key') to an eldoc plist, or to the symbol
+`none' when the server knows nothing of the symbol.")
+
+(defconst cider-eldoc--cache-size 100
+  "The number of symbols `cider-eldoc--cache' holds before it starts over.")
+
+(defun cider-eldoc--cache-key (thing)
+  "Return the key to remember the eldoc of THING under, or nil for none.
+The same name may stand for something else in another namespace or on
+another REPL.  A member that comes without its class, like `.close', isn't
+remembered at all: the server tells its class from the code around it."
+  (unless (string-prefix-p "." thing)
+    (list thing (cider-current-ns) (cider-current-repl))))
+
+(defun cider-eldoc--cached (key)
+  "Return what's remembered under KEY: an eldoc plist, `none' or nil."
+  (when (and key (eq (car cider-eldoc--cache) cider-eldoc--cache-tick))
+    (gethash key (cdr cider-eldoc--cache))))
+
+(defun cider-eldoc--remember (key info)
+  "Remember INFO as the eldoc plist that goes under KEY, and return it.
+A nil INFO says that the server knows nothing of the symbol, and a nil KEY
+that there's nothing to remember."
+  (when key
+    (unless (and (eq (car cider-eldoc--cache) cider-eldoc--cache-tick)
+                 (< (hash-table-count (cdr cider-eldoc--cache)) cider-eldoc--cache-size))
+      (setq cider-eldoc--cache (cons cider-eldoc--cache-tick
+                                     (make-hash-table :test #'equal))))
+    (puthash key (or info 'none) (cdr cider-eldoc--cache)))
+  info)
+
+(defun cider-eldoc-clear-cache ()
+  "Forget what the server said of the symbols eldoc asked it about.
+That's in every buffer, and for when signatures may have changed: after an
+evaluation, a file load or a change of the state of the REPL."
+  (setq cider-eldoc--cache-tick (1+ cider-eldoc--cache-tick)))
+
+(add-hook 'cider-after-eval-done-hook #'cider-eldoc-clear-cache)
+(add-hook 'cider-file-loaded-hook #'cider-eldoc-clear-cache)
 
 (defcustom cider-eldoc-ns-function #'identity
   "A function that returns a ns string to be used by eldoc.
@@ -430,10 +479,12 @@ It stands for constructors that nothing is known of."
     (list "symbol" thing "type" "function"
           "arglists" '(("args*")))))
 
-(defun cider-eldoc--local-info (thing)
+(defun cider-eldoc--local-info (thing key)
   "Return a locally-computed eldoc plist for THING, without an nREPL round-trip.
-Handles map-access keywords, `Classname.' constructors, and the cached last
-symbol.  Returns nil when a server lookup is needed."
+KEY is what THING is remembered under, see `cider-eldoc--cache-key'.
+Handles map-access keywords, `Classname.' constructors, and the symbols the
+server was asked about already: for one that it knows nothing of, that's the
+symbol `none'.  Returns nil when a server lookup is needed."
   (cond
    ;; handle keywords for map access
    ((string-prefix-p ":" thing)
@@ -441,11 +492,11 @@ symbol.  Returns nil when a server lookup is needed."
           "arglists" '(("map") ("map" "not-found"))))
    ;; handle Classname. by displaying the eldoc for new, unless the server
    ;; knows the constructors of the class
-   ((not (cider-eldoc--use-info-view-p))
-    (cider-eldoc--constructor-info thing))
-   ;; reuse the cached lookup (see `cider-eldoc--build-info')
-   ((equal thing (car cider-eldoc-last-symbol))
-    (cadr cider-eldoc-last-symbol))))
+   ((and (not (cider-eldoc--use-info-view-p))
+         (cider-eldoc--constructor-info thing)))
+   ;; middleware lookups are expensive, and eldoc asks on nearly every
+   ;; cursor move, mostly for what it asked about a moment ago
+   ((cider-eldoc--cached key))))
 
 (defun cider-eldoc--signature-plist (signature)
   "Return the eldoc plist for SIGNATURE.
@@ -471,15 +522,6 @@ with the \"argtypes\" of a Java member next to them, and its \"doc\"."
             "doc-block-tags-fragments" (nrepl-dict-get signature
                                                        "doc-block-tags-fragments")
             "type" kind))))
-
-(defun cider-eldoc--build-info (thing signature)
-  "Build (and cache) the eldoc plist for THING from SIGNATURE.
-SIGNATURE is what the server said of THING, see `cider-eldoc--signature-plist'."
-  (let ((eldoc-plist (cider-eldoc--signature-plist signature)))
-    ;; middleware eldoc lookups are expensive, so we cache the last lookup.
-    ;; This eliminates the need for extra middleware requests within the same sexp.
-    (setq cider-eldoc-last-symbol (list thing eldoc-plist))
-    eldoc-plist))
 
 (defun cider-eldoc--legacy-signature (response)
   "Return RESPONSE, an answer of the \"cider/eldoc\" op, as a signature.
@@ -515,27 +557,30 @@ This includes the arglist and ns and symbol name (if available).  On the
 eldoc hot path prefer `cider-eldoc-info-async', which doesn't block; this
 synchronous variant is kept for callers like company's docsig that need an
 immediate result."
-  (let ((thing (cider-eldoc--convert-ns-keywords thing)))
+  (let* ((thing (cider-eldoc--convert-ns-keywords thing))
+         (key (and thing (cider-eldoc--cache-key thing))))
     (when (cider-eldoc--lookup-applicable-p thing)
-      (or (cider-eldoc--local-info thing)
-          (if-let* ((eldoc-info
-                     (cond
-                      ((cider-eldoc--use-info-view-p)
-                       (cider-eldoc--signature-response
-                        (cider-nrepl-sync-request
-                         (cider-eldoc--signature-request thing)
-                         :connection (cider-current-repl)
-                         :abort-on-input 'abort-on-input)))
-                      ((cider-eldoc--use-lookup-p)
-                       (cider-eldoc--lookup-response
-                        (cider-sync-request:lookup thing nil 'abort-on-input)))
-                      (t (cider-eldoc--legacy-signature
-                          (cider-eldoc-request
-                           :sym thing
-                           :context (cider-completion-get-context t)))))))
-              (cider-eldoc--build-info thing eldoc-info)
-            ;; a class the server knows nothing of
-            (cider-eldoc--constructor-info thing))))))
+      (if-let* ((local (cider-eldoc--local-info thing key)))
+          (unless (eq local 'none) local)
+        (if-let* ((eldoc-info
+                   (cond
+                    ((cider-eldoc--use-info-view-p)
+                     (cider-eldoc--signature-response
+                      (cider-nrepl-sync-request
+                       (cider-eldoc--signature-request thing)
+                       :connection (cider-current-repl)
+                       :abort-on-input 'abort-on-input)))
+                    ((cider-eldoc--use-lookup-p)
+                     (cider-eldoc--lookup-response
+                      (cider-sync-request:lookup thing nil 'abort-on-input)))
+                    (t (cider-eldoc--legacy-signature
+                        (cider-eldoc-request
+                         :sym thing
+                         :context (cider-completion-get-context t)))))))
+            (cider-eldoc--remember key (cider-eldoc--signature-plist eldoc-info))
+          ;; A class the server knows nothing of.  Nothing is remembered
+          ;; here: the request may just have been given up on user input.
+          (cider-eldoc--constructor-info thing))))))
 
 (defun cider-eldoc--use-info-view-p ()
   "Return non-nil when the server says what to show as eldoc in its info op.
@@ -670,18 +715,25 @@ server without that is asked to look THING up instead (see
 K receives the plist, or nil when there's nothing to show.  It may be called
 synchronously (for local/cached cases) or later, once the nREPL response
 arrives, so this never blocks the eldoc hot path."
-  (let ((thing (cider-eldoc--convert-ns-keywords thing)))
+  (let* ((thing (cider-eldoc--convert-ns-keywords thing))
+         (key (and thing (cider-eldoc--cache-key thing))))
     (if (not (cider-eldoc--lookup-applicable-p thing))
         (funcall k nil)
-      (if-let* ((local (cider-eldoc--local-info thing)))
-          (funcall k local)
-        (cider-eldoc--request-async
-         thing
-         (lambda (eldoc-info)
-           (funcall k (if eldoc-info
-                          (cider-eldoc--build-info thing eldoc-info)
-                        ;; a class the server knows nothing of
-                        (cider-eldoc--constructor-info thing)))))))))
+      (if-let* ((local (cider-eldoc--local-info thing key)))
+          (funcall k (unless (eq local 'none) local))
+        (let ((buffer (current-buffer)))
+          (cider-eldoc--request-async
+           thing
+           (lambda (signature)
+             ;; the answer comes in whatever buffer is current by then
+             (funcall k (when (buffer-live-p buffer)
+                          (with-current-buffer buffer
+                            (cider-eldoc--remember
+                             key
+                             (if signature
+                                 (cider-eldoc--signature-plist signature)
+                               ;; a class the server knows nothing of
+                               (cider-eldoc--constructor-info thing)))))))))))))
 
 (defun cider--eldoc-remove-dot (sym)
   "Remove the preceding \".\" from a namespace qualified SYM and return sym.

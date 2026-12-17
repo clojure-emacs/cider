@@ -528,7 +528,80 @@ Relies on the spied `cider-eldoc-info-async' invoking its callback synchronously
             (nrepl-dict "status" '("done" "no-info")))
     (with-temp-buffer
       (expect (cider-plist-get (cider-eldoc-info "Unknown.") "arglists") :to-equal '(("args*")))
-      (expect (cider-eldoc-info "unknown") :to-be nil))))
+      (expect (cider-eldoc-info "unknown") :to-be nil)
+      ;; the request may have been given up, so the miss isn't remembered
+      (expect (cider-eldoc--cached (cider-eldoc--cache-key "unknown")) :to-be nil))))
+
+(describe "cider-eldoc-info-async"
+  (before-each
+    (spy-on 'cider-eldoc--lookup-applicable-p :and-return-value t)
+    (spy-on 'cider-eldoc--use-info-view-p :and-return-value nil))
+
+  (it "asks the server once for a symbol it knows"
+    (spy-on 'cider-eldoc--request-async :and-call-fake
+            (lambda (_thing k)
+              (funcall k (nrepl-dict "name" "inc" "kind" "function" "ns" "clojure.core"
+                                     "arglists" '(("x"))))))
+    (with-temp-buffer
+      (let (first second)
+        (cider-eldoc-info-async "inc" (lambda (info) (setq first info)))
+        (cider-eldoc-info-async "inc" (lambda (info) (setq second info)))
+        (expect (cider-plist-get first "arglists") :to-equal '(("x")))
+        (expect second :to-equal first)
+        (expect 'cider-eldoc--request-async :to-have-been-called-times 1))))
+
+  (it "asks the server once for a symbol it knows nothing of"
+    (spy-on 'cider-eldoc--request-async :and-call-fake
+            (lambda (_thing k) (funcall k nil)))
+    (with-temp-buffer
+      (let ((first 'unset) (second 'unset))
+        (cider-eldoc-info-async "local" (lambda (info) (setq first info)))
+        (cider-eldoc-info-async "local" (lambda (info) (setq second info)))
+        (expect first :to-be nil)
+        (expect second :to-be nil)
+        (expect 'cider-eldoc--request-async :to-have-been-called-times 1))))
+
+  (it "asks every time for a member that comes without its class"
+    (spy-on 'cider-eldoc--request-async :and-call-fake
+            (lambda (_thing k)
+              (funcall k (nrepl-dict "name" "close" "kind" "method" "class" "java.io.Reader"))))
+    (with-temp-buffer
+      (cider-eldoc-info-async ".close" #'ignore)
+      (cider-eldoc-info-async ".close" #'ignore)
+      (expect 'cider-eldoc--request-async :to-have-been-called-times 2)))
+
+  (it "asks again in another namespace"
+    (spy-on 'cider-eldoc--request-async :and-call-fake
+            (lambda (_thing k) (funcall k nil)))
+    (with-temp-buffer
+      (spy-on 'cider-current-ns :and-return-value "one")
+      (cider-eldoc-info-async "local" #'ignore)
+      (spy-on 'cider-current-ns :and-return-value "two")
+      (cider-eldoc-info-async "local" #'ignore)
+      (expect 'cider-eldoc--request-async :to-have-been-called-times 2)))
+
+  (it "asks again once signatures may have changed"
+    (spy-on 'cider-eldoc--request-async :and-call-fake
+            (lambda (_thing k) (funcall k nil)))
+    (with-temp-buffer
+      (cider-eldoc-info-async "local" #'ignore)
+      (cider-eldoc-clear-cache)
+      (cider-eldoc-info-async "local" #'ignore)
+      (expect 'cider-eldoc--request-async :to-have-been-called-times 2)))
+
+  (it "remembers the answer in the buffer that asked"
+    (let (answer)
+      (spy-on 'cider-eldoc--request-async :and-call-fake
+              (lambda (_thing k) (setq answer k)))
+      (with-temp-buffer
+        (cider-eldoc-info-async "inc" #'ignore)
+        (let ((asking (current-buffer)))
+          ;; the answer arrives while another buffer is current
+          (with-temp-buffer
+            (funcall answer (nrepl-dict "name" "inc" "kind" "function" "ns" "clojure.core"))
+            (expect (cider-eldoc--cached (cider-eldoc--cache-key "inc")) :to-be nil))
+          (with-current-buffer asking
+            (expect (cider-plist-get (cider-eldoc--cached (cider-eldoc--cache-key "inc")) "symbol") :to-equal "inc")))))))
 
 (describe "cider-eldoc--signature-plist"
   (it "keeps a var with its namespace"
