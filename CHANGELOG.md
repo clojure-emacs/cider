@@ -35,6 +35,7 @@
 
 ### Changes
 
+- [#4272](https://github.com/clojure-emacs/cider/pull/4272): Show a Java field under its name in eldoc with a cider-nrepl older than 0.66 too, where only its class was shown.
 - [#4271](https://github.com/clojure-emacs/cider/pull/4271): Show the types of the arguments of Java methods and constructors in eldoc, the constructors of a class for `Classname.`, and static methods and fields under their own names, with cider-nrepl 0.66 or newer.
 - [#4270](https://github.com/clojure-emacs/cider/pull/4270): Stop showing the inputs of Datomic queries in the eldoc of `datomic.api/q`; `cider-eldoc-display-context-dependent-info` is obsolete and does nothing.
 - [#4269](https://github.com/clojure-emacs/cider/pull/4269): Run the tests of the project through cider-nrepl's `cider/test` op too, where it's 0.66 or newer, instead of the deprecated `cider/test-all`.

@@ -404,40 +404,83 @@ Relies on the spied `cider-eldoc-info-async' invoking its callback synchronously
                      (nrepl-dict "ns" "clojure.string" "name" "join"
                                  "arglists-str" "([coll] [separator coll])"
                                  "doc" "Joins." "protocol" ""))))
-      (expect (nrepl-dict-get response "eldoc") :to-equal '(("coll") ("separator" "coll")))
-      (expect (nrepl-dict-get response "type") :to-equal "function")
+      (expect (nrepl-dict-get response "arglists") :to-equal '(("coll") ("separator" "coll")))
+      (expect (nrepl-dict-get response "kind") :to-equal "function")
       (expect (nrepl-dict-get response "ns") :to-equal "clojure.string")
-      (expect (nrepl-dict-get response "docstring") :to-equal "Joins.")))
+      (expect (nrepl-dict-get response "doc") :to-equal "Joins.")))
 
   (it "tells macros and special forms apart"
     (expect (nrepl-dict-get (cider-eldoc--lookup-response
                              (nrepl-dict "ns" "clojure.core" "name" "when" "macro" "true"
                                          "arglists-str" "([test & body])"))
-                            "type")
+                            "kind")
             :to-equal "macro")
     (let ((response (cider-eldoc--lookup-response
                      (nrepl-dict "ns" "clojure.core" "name" "if" "special-form" "true"
                                  "arglists-str" ""
                                  "forms" '(("if" "test" "then" "else?"))))))
-      (expect (nrepl-dict-get response "type") :to-equal "special-form")
-      (expect (nrepl-dict-get response "eldoc") :to-equal '(("if" "test" "then" "else?")))))
+      (expect (nrepl-dict-get response "kind") :to-equal "special-form")
+      (expect (nrepl-dict-get response "arglists") :to-equal '(("if" "test" "then" "else?")))))
 
   (it "prints the nested parts of a special form's signature"
     (expect (nrepl-dict-get (cider-eldoc--lookup-response
                              (nrepl-dict "ns" "clojure.core" "name" "let" "special-form" "true"
                                          "forms" '(("let" ("bindings*") "exprs*"))))
-                            "eldoc")
+                            "arglists")
             :to-equal '(("let" "[bindings*]" "exprs*"))))
 
   (it "shows a var without arguments by its docstring"
     (expect (nrepl-dict-get (cider-eldoc--lookup-response
                              (nrepl-dict "ns" "demo" "name" "answer" "doc" "The answer."))
-                            "type")
+                            "kind")
             :to-equal "variable"))
 
   (it "has nothing to show for an unknown symbol or a bare var"
     (expect (cider-eldoc--lookup-response nil) :to-be nil)
     (expect (cider-eldoc--lookup-response (nrepl-dict "ns" "demo" "name" "x")) :to-be nil)))
+
+(describe "cider-eldoc--legacy-signature"
+  (it "keeps a var as it is"
+    (let ((signature (cider-eldoc--legacy-signature
+                      (nrepl-dict "ns" "clojure.core" "name" "map" "type" "function"
+                                  "eldoc" '(("f") ("f" "coll")) "docstring" "Maps."))))
+      (expect (nrepl-dict-get signature "kind") :to-equal "function")
+      (expect (nrepl-dict-get signature "ns") :to-equal "clojure.core")
+      (expect (nrepl-dict-get signature "arglists") :to-equal '(("f") ("f" "coll")))
+      (expect (nrepl-dict-get signature "doc") :to-equal "Maps.")))
+
+  (it "makes a method out of a member with arglists"
+    (let ((one (cider-eldoc--legacy-signature
+                (nrepl-dict "class" '("java.lang.String") "member" "length"
+                            "type" "function" "eldoc" '(("this")))))
+          (many (cider-eldoc--legacy-signature
+                 (nrepl-dict "class" '("java.lang.String" "java.lang.StringBuilder")
+                             "member" "length" "type" "function" "eldoc" '(("this"))))))
+      (expect (nrepl-dict-get one "kind") :to-equal "method")
+      (expect (nrepl-dict-get one "class") :to-equal "java.lang.String")
+      (expect (nrepl-dict-get many "classes")
+              :to-equal '("java.lang.String" "java.lang.StringBuilder"))
+      (expect (cider-plist-get (cider-eldoc--signature-plist one) "symbol") :to-equal ".length")))
+
+  (it "keeps the name of a field"
+    (let ((signature (cider-eldoc--legacy-signature
+                      (nrepl-dict "class" '("java.lang.Integer") "member" "MAX_VALUE"
+                                  "type" "variable" "docstring" "The largest int."))))
+      (expect (cider-plist-get (cider-eldoc--signature-plist signature) "symbol")
+              :to-equal "MAX_VALUE")
+      (expect (cider-plist-get (cider-eldoc--signature-plist signature) "ns")
+              :to-equal "java.lang.Integer")))
+
+  (it "shows a class by its name"
+    (let ((signature (cider-eldoc--legacy-signature
+                      (nrepl-dict "class" '("java.lang.String") "name" "String" "type" "variable"
+                                  "docstring" "Strings."))))
+      (expect (nrepl-dict-get signature "kind") :to-equal "class")
+      (expect (cider-plist-get (cider-eldoc--signature-plist signature) "symbol")
+              :to-equal "java.lang.String")))
+
+  (it "has nothing for no response"
+    (expect (cider-eldoc--legacy-signature nil) :to-be nil)))
 
 (describe "cider-eldoc--use-lookup-p"
   (it "is for servers with the lookup op and no eldoc op"
@@ -613,7 +656,7 @@ Relies on the spied `cider-eldoc-info-async' invoking its callback synchronously
       ;; the pending request is retired so the table doesn't grow every lookup
       (expect 'nrepl--mark-id-completed :to-have-been-called-with "7")
       ;; and the accumulated dict is handed to the continuation
-      (expect (nrepl-dict-get result "eldoc") :to-equal '(("x")))))
+      (expect (nrepl-dict-get result "arglists") :to-equal '(("x")))))
 
   (it "calls back with nil when the server has no eldoc for the symbol"
     (spy-on 'cider-current-repl :and-return-value 'conn)
@@ -644,7 +687,7 @@ Relies on the spied `cider-eldoc-info-async' invoking its callback synchronously
       (cider-eldoc--request-async "inc" (lambda (r) (setq result r)))
       (expect (lax-plist-get request "op") :to-equal "lookup")
       (expect (lax-plist-get request "sym") :to-equal "inc")
-      (expect (nrepl-dict-get result "eldoc") :to-equal '(("x")))))
+      (expect (nrepl-dict-get result "arglists") :to-equal '(("x")))))
 
   (it "calls back with nil when there is no connection"
     (spy-on 'cider-current-repl :and-return-value nil)
