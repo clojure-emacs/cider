@@ -217,11 +217,7 @@ information."
                         (when-let* ((docstring (cider-plist-get eldoc-info "docstring")))
                           (cider-docstring--trim
                            (cider-docstring--format docstring)))))
-         ;; if it's a single class (and not multiple class candidates), that's it
-         (maybe-class (car (cider-plist-get eldoc-info "class")))
-         (formatted-var (or (when maybe-class
-                              (cider-propertize maybe-class 'var))
-                            (cider-eldoc-format-thing ns symbol thing 'var))))
+         (formatted-var (cider-eldoc-format-thing ns symbol thing 'var)))
     (when docstring
       (cider-eldoc-format-sym-doc formatted-var ns docstring))))
 
@@ -476,46 +472,42 @@ with the \"argtypes\" of a Java member next to them, and its \"doc\"."
                                                        "doc-block-tags-fragments")
             "type" kind))))
 
-(defun cider-eldoc--build-info (thing eldoc-info)
-  "Build (and cache) the eldoc plist for THING from the ELDOC-INFO response dict."
-  (if (nrepl-dict-get eldoc-info "kind")
-      (let ((eldoc-plist (cider-eldoc--signature-plist eldoc-info)))
-        (setq cider-eldoc-last-symbol (list thing eldoc-plist))
-        eldoc-plist)
-    (cider-eldoc--build-legacy-info thing eldoc-info)))
-
-(defun cider-eldoc--build-legacy-info (thing eldoc-info)
-  "Build (and cache) the eldoc plist for THING from ELDOC-INFO.
-ELDOC-INFO is the response of the \"cider/eldoc\" op, or one made to look
-like it (see `cider-eldoc--lookup-response')."
-  (let* ((arglists (nrepl-dict-get eldoc-info "eldoc"))
-         (docstring (nrepl-dict-get eldoc-info "docstring"))
-         (type (nrepl-dict-get eldoc-info "type"))
-         (ns (nrepl-dict-get eldoc-info "ns"))
-         (class (nrepl-dict-get eldoc-info "class"))
-         (name (nrepl-dict-get eldoc-info "name"))
-         (member (nrepl-dict-get eldoc-info "member"))
-         (ns-or-class (if (and ns (not (string= ns "")))
-                          ns
-                        class))
-         (name-or-member (if (and name (not (string= name "")))
-                             name
-                           (format ".%s" member)))
-         (eldoc-plist (list "ns" ns-or-class
-                            "class" class
-                            "symbol" name-or-member
-                            "arglists" arglists
-                            "docstring" docstring
-                            "doc-fragments" (nrepl-dict-get eldoc-info "doc-fragments")
-                            "doc-first-sentence-fragments" (nrepl-dict-get eldoc-info
-                                                                           "doc-first-sentence-fragments")
-                            "doc-block-tags-fragments" (nrepl-dict-get eldoc-info
-                                                                       "doc-block-tags-fragments")
-                            "type" type)))
+(defun cider-eldoc--build-info (thing signature)
+  "Build (and cache) the eldoc plist for THING from SIGNATURE.
+SIGNATURE is what the server said of THING, see `cider-eldoc--signature-plist'."
+  (let ((eldoc-plist (cider-eldoc--signature-plist signature)))
     ;; middleware eldoc lookups are expensive, so we cache the last lookup.
     ;; This eliminates the need for extra middleware requests within the same sexp.
     (setq cider-eldoc-last-symbol (list thing eldoc-plist))
     eldoc-plist))
+
+(defun cider-eldoc--legacy-signature (response)
+  "Return RESPONSE, an answer of the \"cider/eldoc\" op, as a signature.
+That's the op of a cider-nrepl older than 0.66.  It has a var under \"ns\"
+and \"name\", and a Java member under \"member\" and the list of the classes
+that have it, without a word on whether the member is static.  Return nil
+when RESPONSE is nil."
+  (when response
+    (nrepl-dbind-response response (ns name class member eldoc docstring type)
+      (let ((signature
+             (cond
+              ((and class (null member))
+               (nrepl-dict "name" (car class) "kind" "class" "class" (car class)))
+              ((and name (not (string= name "")))
+               (nrepl-dict "name" name "kind" type
+                           "ns" (unless (equal ns "") ns)))
+              (t
+               (nrepl-dict "name" member
+                           ;; fields are mostly looked up as `Class/FIELD'
+                           "kind" (if (equal type "variable") "static-field" "method")
+                           (if (cdr class) "classes" "class")
+                           (if (cdr class) class (car class)))))))
+        (nrepl-dict-put signature "arglists" eldoc)
+        (nrepl-dict-put signature "doc" docstring)
+        (dolist (key '("doc-fragments" "doc-first-sentence-fragments" "doc-block-tags-fragments"))
+          (when-let* ((fragments (nrepl-dict-get response key)))
+            (nrepl-dict-put signature key fragments)))
+        signature))))
 
 (defun cider-eldoc-info (thing)
   "Return the eldoc info plist for THING, synchronously.
@@ -537,9 +529,10 @@ immediate result."
                       ((cider-eldoc--use-lookup-p)
                        (cider-eldoc--lookup-response
                         (cider-sync-request:lookup thing nil 'abort-on-input)))
-                      (t (cider-eldoc-request
-                          :sym thing
-                          :context (cider-completion-get-context t))))))
+                      (t (cider-eldoc--legacy-signature
+                          (cider-eldoc-request
+                           :sym thing
+                           :context (cider-completion-get-context t)))))))
               (cider-eldoc--build-info thing eldoc-info)
             ;; a class the server knows nothing of
             (cider-eldoc--constructor-info thing))))))
@@ -606,7 +599,7 @@ The lookup op sends a nested part, like the bindings of `let', as a list."
     form))
 
 (defun cider-eldoc--lookup-response (info)
-  "Return what the lookup op said about a symbol, INFO, as an eldoc response.
+  "Return what the lookup op said about a symbol, INFO, as a signature.
 Return nil when INFO has nothing to show: lookup knows vars and special
 forms, but nothing of the host platform."
   (when (and (nrepl-dict-p info) (nrepl-dict-get info "name"))
@@ -621,9 +614,9 @@ forms, but nothing of the host platform."
       (when (or arglists docstring)
         (nrepl-dict "ns" (nrepl-dict-get info "ns")
                     "name" (nrepl-dict-get info "name")
-                    "eldoc" arglists
-                    "docstring" docstring
-                    "type" (cond
+                    "arglists" arglists
+                    "doc" docstring
+                    "kind" (cond
                             (special "special-form")
                             ((nrepl-dict-get info "macro") "macro")
                             (arglists "function")
@@ -668,7 +661,7 @@ server without that is asked to look THING up instead (see
                                     (nrepl-dict-get accumulated "info")))
                            ((not (member "no-eldoc"
                                          (nrepl-dict-get accumulated "status")))
-                            accumulated))))))
+                            (cider-eldoc--legacy-signature accumulated)))))))
          connection))
     (funcall k nil)))
 
