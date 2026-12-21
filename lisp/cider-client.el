@@ -974,15 +974,22 @@ resolve those to absolute paths."
                                                            :abort-on-input 'abort-on-input))))
     (nrepl-dict-get dict "completions")))
 
+(defun cider--middleware-at-least-p (version &optional repl)
+  "Return non-nil when REPL runs cider-nrepl VERSION or a newer one.
+REPL defaults to the current one.  A server without cider-nrepl, and one
+whose version can't be read, count as older."
+  (when-let* ((repl (or repl (cider-current-repl)))
+              (running (nrepl-dict-get (nrepl-aux-info "cider-version" repl)
+                                       "version-string")))
+    (ignore-errors (version<= version running))))
+
 (defun cider--complete-extra-metadata ()
   "The metadata to ask `cider/complete' for with each candidate.
 A cider-nrepl older than 0.65 fails to answer when asked for the
 deprecated flag of a var that has it."
-  (let ((version (nrepl-dict-get (nrepl-aux-info "cider-version" (cider-current-repl))
-                                 "version-string")))
-    (if (and version (ignore-errors (version<= "0.65.0-alpha1" version)))
-        '("arglists" "deprecated")
-      '("arglists"))))
+  (if (cider--middleware-at-least-p "0.65.0-alpha1")
+      '("arglists" "deprecated")
+    '("arglists")))
 
 (defun cider-sync-request:complete (prefix context)
   "Return a list of completions for PREFIX using nREPL's \"complete\" op.
