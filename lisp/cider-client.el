@@ -1151,15 +1151,18 @@ in which case we'll fall back to the resource name."
             url
           path)))))
 
-(defun cider-sync-request:ns-vars-with-meta (ns)
-  "Get a map of the vars in NS to its metadata information."
+(defun cider-sync-request:ns-vars-with-meta (ns &optional all)
+  "Get a map of the public vars in NS to their metadata information.
+With ALL non-nil, get the private vars of NS too.  A cider-nrepl older than
+0.66 doesn't say which of them are private."
   (thread-first `("op" "cider/ns-vars-with-meta"
-                  "ns" ,ns)
+                  "ns" ,ns
+                  ,@(when all `("var-query" ,(nrepl-dict "private?" "t"))))
                 (cider-nrepl-sync-request)
                 (nrepl-dict-get "ns-vars-with-meta")))
 
 (defun cider-sync-request:private-ns-vars-with-meta (ns)
-  "Get a map of the vars in NS to its metadata information."
+  "Get a map of the private vars in NS to their metadata information."
   (thread-first `("op" "cider/ns-vars-with-meta"
                   "ns" ,ns
                   "var-query" ,(nrepl-dict "private?" "t"
