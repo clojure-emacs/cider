@@ -552,6 +552,30 @@
     (expect (cider-expected-ns "/cider--proj/src/foo/bar.clj") :to-equal
             "foo.bar")))
 
+(describe "cider--middleware-at-least-p"
+  (it "compares the version of the cider-nrepl a REPL runs"
+    (spy-on 'nrepl-aux-info :and-return-value (nrepl-dict "version-string" "0.66.0-alpha3"))
+    (expect (cider--middleware-at-least-p "0.66.0-alpha3" 'repl) :to-be-truthy)
+    (expect (cider--middleware-at-least-p "0.65.0" 'repl) :to-be-truthy)
+    (expect (cider--middleware-at-least-p "0.66.0" 'repl) :not :to-be-truthy)
+    (expect 'nrepl-aux-info :to-have-been-called-with "cider-version" 'repl))
+
+  (it "uses the current REPL when given none"
+    (spy-on 'cider-current-repl :and-return-value 'current)
+    (spy-on 'nrepl-aux-info :and-return-value (nrepl-dict "version-string" "1.0.0"))
+    (expect (cider--middleware-at-least-p "0.66.0") :to-be-truthy)
+    (expect 'nrepl-aux-info :to-have-been-called-with "cider-version" 'current))
+
+  (it "counts a server without cider-nrepl, or without a REPL, as older"
+    (spy-on 'nrepl-aux-info :and-return-value nil)
+    (expect (cider--middleware-at-least-p "0.1.0" 'repl) :not :to-be-truthy)
+    (spy-on 'cider-current-repl :and-return-value nil)
+    (expect (cider--middleware-at-least-p "0.1.0") :not :to-be-truthy))
+
+  (it "counts a version it can't read as older"
+    (spy-on 'nrepl-aux-info :and-return-value (nrepl-dict "version-string" "what"))
+    (expect (cider--middleware-at-least-p "0.1.0" 'repl) :not :to-be-truthy)))
+
 (describe "cider-sync-request:ns-path"
   (it "treats the empty strings Babashka sends as no path"
     (spy-on 'cider-nrepl-sync-request :and-return-value

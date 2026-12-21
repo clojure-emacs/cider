@@ -339,23 +339,23 @@
 (describe "cider-test--run-op"
   (it "runs a namespace with cider/test, whatever the server"
     (spy-on 'nrepl-aux-info :and-return-value (nrepl-dict "version-string" "0.65.1"))
-    (expect (cider-test--run-op "some.ns" nil) :to-equal "cider/test"))
+    (expect (cider-test--run-op "some.ns" 'repl) :to-equal "cider/test"))
 
   (it "reruns what didn't pass with cider/retest"
     (spy-on 'nrepl-aux-info :and-return-value (nrepl-dict "version-string" "0.66.0"))
-    (expect (cider-test--run-op :non-passing nil) :to-equal "cider/retest"))
+    (expect (cider-test--run-op :non-passing 'repl) :to-equal "cider/retest"))
 
   (it "runs the project with cider/test where that op can"
     (dolist (version '("0.66.0-alpha1" "0.66.0" "1.0.0"))
       (spy-on 'nrepl-aux-info :and-return-value (nrepl-dict "version-string" version))
-      (expect (cider-test--run-op :project nil) :to-equal "cider/test")
-      (expect (cider-test--run-op :loaded nil) :to-equal "cider/test")))
+      (expect (cider-test--run-op :project 'repl) :to-equal "cider/test")
+      (expect (cider-test--run-op :loaded 'repl) :to-equal "cider/test")))
 
   (it "runs the project with cider/test-all on an older or unknown server"
     (dolist (version '("0.65.1" nil "what"))
       (spy-on 'nrepl-aux-info :and-return-value (nrepl-dict "version-string" version))
-      (expect (cider-test--run-op :project nil) :to-equal "cider/test-all")
-      (expect (cider-test--run-op :loaded nil) :to-equal "cider/test-all"))))
+      (expect (cider-test--run-op :project 'repl) :to-equal "cider/test-all")
+      (expect (cider-test--run-op :loaded 'repl) :to-equal "cider/test-all"))))
 
 (describe "cider-test-execute with streaming"
   :var (sent callback)

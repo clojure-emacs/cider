@@ -133,7 +133,7 @@
 (describe "cider-sync-request:complete"
   (it "asks for the arglists of the candidates"
     (spy-on 'cider-current-ns :and-return-value "user")
-    (spy-on 'cider-current-repl :and-return-value nil)
+    (spy-on 'cider-current-repl :and-return-value 'repl)
     (spy-on 'cider-nrepl-sync-request :and-return-value (nrepl-dict "completions" nil))
     (spy-on 'nrepl-aux-info :and-return-value (nrepl-dict "version-string" "0.64.1"))
     (cider-sync-request:complete "ma" "nil")
@@ -143,7 +143,7 @@
 
   (it "asks for the deprecated flag as well when cider-nrepl can send it"
     (spy-on 'cider-current-ns :and-return-value "user")
-    (spy-on 'cider-current-repl :and-return-value nil)
+    (spy-on 'cider-current-repl :and-return-value 'repl)
     (spy-on 'cider-nrepl-sync-request :and-return-value (nrepl-dict "completions" nil))
     (dolist (version '("0.65.0-alpha1" "0.65.0" "0.65.1-SNAPSHOT" "1.0.0"))
       (spy-on 'nrepl-aux-info :and-return-value (nrepl-dict "version-string" version))
@@ -155,7 +155,7 @@
 
   (it "leaves the deprecated flag out when the version is unknown"
     (spy-on 'cider-current-ns :and-return-value "user")
-    (spy-on 'cider-current-repl :and-return-value nil)
+    (spy-on 'cider-current-repl :and-return-value 'repl)
     (spy-on 'cider-nrepl-sync-request :and-return-value (nrepl-dict "completions" nil))
     (dolist (version '(nil "what"))
       (spy-on 'nrepl-aux-info :and-return-value (nrepl-dict "version-string" version))

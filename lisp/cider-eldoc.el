@@ -585,10 +585,7 @@ immediate result."
 (defun cider-eldoc--use-info-view-p ()
   "Return non-nil when the server says what to show as eldoc in its info op.
 That's cider-nrepl 0.66 and newer, whose \"cider/info\" op takes a view."
-  (when-let* ((repl (cider-current-repl))
-              (version (nrepl-dict-get (nrepl-aux-info "cider-version" repl)
-                                       "version-string")))
-    (ignore-errors (version<= "0.66.0-alpha2" version))))
+  (cider--middleware-at-least-p "0.66.0-alpha2"))
 
 (defun cider-eldoc--signature-request (thing)
   "Return the request for what to show of THING as eldoc."
