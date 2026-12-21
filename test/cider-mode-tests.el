@@ -48,7 +48,36 @@
     (let ((current-prefix-arg '(4)))
       (call-interactively #'cider-run))
     (expect 'cider--read-symbol :to-have-been-called-with "Function name" "-main")
-    (expect 'cider-interactive-eval :to-have-been-called-with "(#'some.ns/start)")))
+    (expect 'cider-interactive-eval :to-have-been-called-with "(#'some.ns/start)"))
+
+  (it "runs the only var by that name, as a list of names has it"
+    (spy-on 'cider-nrepl-sync-request
+            :and-return-value (nrepl-dict "vars" '("some.ns/-main")
+                                          "var-list" "(#'some.ns/-main)"))
+    (spy-on 'cider-interactive-eval)
+    (cider-run)
+    (expect 'cider-interactive-eval :to-have-been-called-with "(#'some.ns/-main)"))
+
+  (it "asks for the namespace when several have a var by that name"
+    (spy-on 'cider-nrepl-sync-request
+            :and-return-value (nrepl-dict "vars" '("a.core/-main" "b.core/-main")))
+    (spy-on 'completing-read :and-return-value "b.core")
+    (spy-on 'cider-interactive-eval)
+    (let ((cider--namespace-history nil))
+      (cider-run))
+    (expect (nth 1 (spy-calls-args-for 'completing-read 0))
+            :to-equal '("a.core" "b.core"))
+    (expect 'cider-interactive-eval :to-have-been-called-with "(#'b.core/-main)"))
+
+  (it "reads the printed list of vars an older cider-nrepl has"
+    (spy-on 'cider-nrepl-sync-request
+            :and-return-value (nrepl-dict "var-list" "(#'a.core/-main #'b.core/-main)"))
+    (expect (cider--vars-named "-main") :to-equal '("a.core/-main" "b.core/-main")))
+
+  (it "complains when no namespace has a var by that name"
+    (spy-on 'cider-nrepl-sync-request
+            :and-return-value (nrepl-dict "var-list" "()"))
+    (expect (cider-run) :to-throw 'user-error)))
 
 (describe "cider--dynamic-font-lock-symbols"
   (it "categorizes symbols by their nREPL metadata"
