@@ -186,27 +186,36 @@ the related commands `cider-repl-clear-buffer' and
 VAR is a fully qualified Clojure variable name as a string."
   (replace-regexp-in-string "\\(?:#'\\)?\\(.*\\)/.*" "\\1" var))
 
+(defun cider--vars-named (name)
+  "Return the vars called NAME in the loaded namespaces, as qualified names."
+  (let ((response (cider-nrepl-sync-request
+                   `("op" "cider/ns-list-vars-by-name"
+                     "name" ,name))))
+    (or (nrepl-dict-get response "vars")
+        ;; A cider-nrepl older than 0.66 has them only the way Clojure
+        ;; prints a list of vars.
+        (when-let* ((printed (nrepl-dict-get response "var-list")))
+          (mapcar (lambda (var) (string-remove-prefix "#'" var))
+                  (split-string (substring printed 1 -1)))))))
+
 (defun cider-run (&optional function)
   "Run -main or FUNCTION, prompting for its namespace if necessary.
 With a prefix argument, prompt for function to run instead of -main."
   (interactive (list (when current-prefix-arg (cider--read-symbol "Function name" "-main"))))
   (let ((name (or function "-main")))
-    (when-let* ((response (cider-nrepl-sync-request
-                           `("op" "cider/ns-list-vars-by-name"
-                             "name" ,name))))
-      (if-let* ((vars (split-string (substring (nrepl-dict-get response "var-list") 1 -1))))
-          (cider-interactive-eval
-           (if (= (length vars) 1)
-               (concat "(" (car vars) ")")
-             (let* ((completions (mapcar #'cider--var-namespace vars))
-                    (def (or (car cider--namespace-history)
-                             (car completions))))
-               (format "(#'%s/%s)"
-                       (completing-read (format "Namespace (%s): " def)
-                                        completions nil t nil
-                                        'cider--namespace-history def)
-                       name))))
-        (user-error "No %s var defined in any namespace" (cider-propertize name 'fn))))))
+    (if-let* ((vars (cider--vars-named name)))
+        (cider-interactive-eval
+         (if (= (length vars) 1)
+             (format "(#'%s)" (car vars))
+           (let* ((completions (mapcar #'cider--var-namespace vars))
+                  (def (or (car cider--namespace-history)
+                           (car completions))))
+             (format "(#'%s/%s)"
+                     (completing-read (format "Namespace (%s): " def)
+                                      completions nil t nil
+                                      'cider--namespace-history def)
+                     name))))
+      (user-error "No %s var defined in any namespace" (cider-propertize name 'fn)))))
 
 ;;; Insert (and eval) in REPL functionality
 (defvar cider-insert-commands-map
