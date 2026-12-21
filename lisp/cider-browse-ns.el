@@ -408,14 +408,20 @@ string is returned."
 
 Private vars have the additional metadata \"private\": \"true\" in their
 var-meta map."
-  (let ((items (cider-sync-request:ns-vars-with-meta namespace))
-        (private-items (cider-sync-request:private-ns-vars-with-meta namespace)))
-    (when private-items
-      (dolist (key (nrepl-dict-keys private-items))
-        (let ((var-meta (nrepl-dict-put (nrepl-dict-get private-items key)
-                                        "private" "true")))
-          (setq items (nrepl-dict-put items key var-meta)))))
-    items))
+  (if (and (cider--middleware-at-least-p "0.66.0-alpha3")
+           (cider-nrepl-op-supported-p "cider/ns-vars-with-meta"))
+      (cider-sync-request:ns-vars-with-meta namespace 'all)
+    ;; An older cider-nrepl doesn't say which vars are private, and neither
+    ;; does the stand-in for servers without the op, so the private ones are
+    ;; asked for on their own and marked here.
+    (let ((items (cider-sync-request:ns-vars-with-meta namespace))
+          (private-items (cider-sync-request:private-ns-vars-with-meta namespace)))
+      (when private-items
+        (dolist (key (nrepl-dict-keys private-items))
+          (let ((var-meta (nrepl-dict-put (nrepl-dict-get private-items key)
+                                          "private" "true")))
+            (setq items (nrepl-dict-put items key var-meta)))))
+      items)))
 
 ;; Interactive Functions
 

@@ -47,6 +47,7 @@
 
 (describe "cider-browse-ns"
   :var (cider-browse-ns-buffer)
+  (before-each (spy-on 'cider--middleware-at-least-p))
   (it "lists out all forms of a namespace with correct font-locks"
     (spy-on 'cider-sync-request:ns-vars-with-meta :and-return-value
             '(dict "blank?"
@@ -73,8 +74,48 @@
     (spy-on 'cider-ns-loaded-p :and-return-value nil)
     (expect (cider-browse-ns "foo.bar") :to-throw 'user-error)))
 
+(describe "cider-browse-ns--combined-vars-with-meta"
+  (it "asks once of a cider-nrepl that says which vars are private"
+    (spy-on 'cider--middleware-at-least-p :and-return-value t)
+    (spy-on 'cider-nrepl-op-supported-p :and-return-value t)
+    (spy-on 'cider-nrepl-sync-request :and-return-value
+            (nrepl-dict "ns-vars-with-meta"
+                        (nrepl-dict "afn" (nrepl-dict "arglists" "([x])")
+                                    "hidden" (nrepl-dict "private" "true"))))
+    (let ((vars (cider-browse-ns--combined-vars-with-meta "my.ns")))
+      (expect 'cider--middleware-at-least-p :to-have-been-called-with "0.66.0-alpha3")
+      (expect (spy-calls-count 'cider-nrepl-sync-request) :to-equal 1)
+      (expect (cider-plist-get (car (spy-calls-args-for 'cider-nrepl-sync-request 0))
+                               "var-query")
+              :to-equal (nrepl-dict "private?" "t"))
+      (expect (cider-browse-ns--meta-private-p (nrepl-dict-get vars "hidden")) :to-be-truthy)
+      (expect (cider-browse-ns--meta-private-p (nrepl-dict-get vars "afn")) :not :to-be-truthy)))
+
+  (it "asks an older server for the private vars on their own and marks them"
+    (spy-on 'cider--middleware-at-least-p :and-return-value nil)
+    (spy-on 'cider-nrepl-sync-request :and-call-fake
+            (lambda (request &rest _)
+              (nrepl-dict "ns-vars-with-meta"
+                          (if (cider-plist-get request "var-query")
+                              (nrepl-dict "hidden" (nrepl-dict "arglists" "([y])"))
+                            (nrepl-dict "afn" (nrepl-dict "arglists" "([x])"))))))
+    (let ((vars (cider-browse-ns--combined-vars-with-meta "my.ns")))
+      (expect (spy-calls-count 'cider-nrepl-sync-request) :to-equal 2)
+      (expect (nrepl-dict-keys vars) :to-have-same-items-as '("afn" "hidden"))
+      (expect (cider-browse-ns--meta-private-p (nrepl-dict-get vars "hidden")) :to-be-truthy)
+      (expect (cider-browse-ns--meta-private-p (nrepl-dict-get vars "afn")) :not :to-be-truthy)))
+
+  (it "does the same where the op is stood in for, whatever the version"
+    (spy-on 'cider--middleware-at-least-p :and-return-value t)
+    (spy-on 'cider-nrepl-op-supported-p :and-return-value nil)
+    (spy-on 'cider-nrepl-sync-request :and-return-value
+            (nrepl-dict "ns-vars-with-meta" (nrepl-dict)))
+    (cider-browse-ns--combined-vars-with-meta "my.ns")
+    (expect (spy-calls-count 'cider-nrepl-sync-request) :to-equal 2)))
+
 (describe "cider-browse-ns grouping"
   :var (cider-browse-ns-buffer)
+  (before-each (spy-on 'cider--middleware-at-least-p))
   (it "groups vars under expandable type headers and tags var nodes"
     (spy-on 'cider-sync-request:ns-vars-with-meta :and-return-value
             '(dict "afn" (dict "arglists" "([x])")
