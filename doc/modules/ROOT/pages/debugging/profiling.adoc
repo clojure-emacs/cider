@@ -27,6 +27,13 @@ automatically profiled.
 You can display a report of the collected profiling data with `M-x
 cider-profile-summary` (kbd:[C-c C-= s]).
 
+`M-x cider-profile-list` (kbd:[C-c C-= l]) shows which vars and namespaces
+are being profiled, and `M-x cider-unprofile-all` (kbd:[C-c C-= u]) stops
+profiling all of them at once. The data collected so far stays until you
+clear it with `cider-profile-clear` (kbd:[C-c C-= c]).
+
+NOTE: These two commands need cider-nrepl 0.66 or newer.
+
 == Understanding the Report Format
 
 Profiling reports are rendered by xref:debugging/inspector.adoc[CIDER
@@ -64,6 +71,14 @@ Let's demystify all the column names:
 | `cider-profile-ns-toggle`
 | kbd:[C-c C-= n]
 | Toggle profiling for the current ns.
+
+| `cider-profile-list`
+| kbd:[C-c C-= l]
+| List the vars and namespaces being profiled.
+
+| `cider-unprofile-all`
+| kbd:[C-c C-= u]
+| Stop profiling everything.
 
 | `cider-profile-summary`
 | kbd:[C-c C-= s]

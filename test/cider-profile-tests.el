@@ -85,6 +85,51 @@
     (expect 'message :to-have-been-called-with
             "Profiling enabled for %s/%s" "my.ns" "my-fn")))
 
+(describe "cider-profile-list"
+  (after-each
+    (when (get-buffer cider-profiled-buffer)
+      (kill-buffer cider-profiled-buffer)))
+
+  (it "reports when nothing is being profiled"
+    (spy-on 'cider-nrepl-sync-request :and-return-value
+            (nrepl-dict "vars" nil "namespaces" nil "status" '("done")))
+    (spy-on 'message)
+    (cider-profile-list)
+    (expect (car (spy-calls-args-for 'cider-nrepl-sync-request 0))
+            :to-equal '("op" "cider/profile-list"))
+    (expect 'message :to-have-been-called-with "Nothing is being profiled")
+    (expect (get-buffer cider-profiled-buffer) :to-be nil))
+
+  (it "lists the profiled namespaces, and the vars profiled on their own"
+    (spy-on 'cider-nrepl-sync-request :and-return-value
+            (nrepl-dict "vars" '("my.ns/b-fn" "whole.ns/one" "my.ns/a-fn" "whole.ns/two")
+                        "namespaces" '("whole.ns")))
+    (cider-profile-list)
+    (with-current-buffer cider-profiled-buffer
+      (expect (buffer-string)
+              :to-equal (concat ";; Profiled namespaces\nwhole.ns\n\n"
+                                ";; Profiled vars\nmy.ns/a-fn\nmy.ns/b-fn\n"))))
+
+  (it "has no section for the vars when namespaces are all there is"
+    (spy-on 'cider-nrepl-sync-request :and-return-value
+            (nrepl-dict "vars" '("whole.ns/one") "namespaces" '("whole.ns")))
+    (cider-profile-list)
+    (with-current-buffer cider-profiled-buffer
+      (expect (buffer-string) :to-equal ";; Profiled namespaces\nwhole.ns\n\n"))))
+
+(describe "cider-unprofile-all"
+  :var (handler request)
+  (before-each
+    (spy-on 'message)
+    (spy-on 'cider-nrepl-send-request :and-call-fake
+            (lambda (req callback &rest _) (setq request req handler callback))))
+
+  (it "asks to stop profiling without naming a var or a namespace"
+    (cider-unprofile-all)
+    (expect request :to-equal '("op" "cider/unprofile"))
+    (funcall handler (nrepl-dict "value" "unprofiled"))
+    (expect 'message :to-have-been-called-with "Stopped profiling everything")))
+
 (provide 'cider-profile-tests)
 
 ;;; cider-profile-tests.el ends here

@@ -170,6 +170,7 @@ The buffers go by the following names:
 | `macroexpansion` | The macroexpansion buffer
 | `trace` | The trace buffer and the list of traced vars
 | `tap` | The tap viewer
+| `profile` | The list of what's profiled
 | `output` | The buffer evaluation output goes to when `cider-eval-output-destination` is `output-buffer`
 | `log-frameworks` | The list of log frameworks
 | `nrepl-info` | The nREPL session and middleware listings
