@@ -8,6 +8,7 @@
 
 ### New features
 
+- [#4275](https://github.com/clojure-emacs/cider/pull/4275): Add `cider-profile-list` (`C-c C-= l`), which lists the vars and namespaces being profiled, and `cider-unprofile-all` (`C-c C-= u`), which stops profiling all of them.
 - [#4260](https://github.com/clojure-emacs/cider/pull/4260): Show eldoc for vars and special forms when the nREPL server doesn't have cider-nrepl, using nREPL's own `lookup` op.
 - [#4257](https://github.com/clojure-emacs/cider/pull/4257): Make dynamic font-locking, dynamic indentation and the namespace load-state indicator work against Clojure nREPL servers without cider-nrepl, by computing what the `track-state` middleware reports with an eval.
 - [#4257](https://github.com/clojure-emacs/cider/pull/4257): Make dynamic font-locking, dynamic indentation and the namespace load-state indicator work against nREPL servers without cider-nrepl (plain Clojure, nbb, Basilisp, let-go), by computing what the `track-state` middleware reports with an eval.

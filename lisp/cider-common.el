@@ -67,7 +67,7 @@ Should be set before loading CIDER."
 (defconst cider-auto-select-buffer-features
   '(error test-report doc inspector cheatsheet log-frameworks
           apropos xref browse-ns browse-spec classpath macroexpansion
-          clojuredocs trace tap output nrepl-info repl-help)
+          clojuredocs trace tap profile output nrepl-info repl-help)
   "The popup buffers that `cider-auto-select-buffer' can tell apart.")
 
 (defcustom cider-auto-select-buffer t
@@ -88,6 +88,7 @@ but those.  The recognized symbols are:
   \"who\" commands);
 - `browse-ns' and `browse-spec' (the namespace and the spec browsers);
 - `trace' (the trace buffer and the list of traced vars) and `tap';
+- `profile' (the list of what's profiled);
 - `output' (the buffer evaluation output goes to when
   `cider-eval-output-destination' is `output-buffer');
 - `nrepl-info' (the nREPL session and middleware listings);

@@ -26,6 +26,7 @@
 ;;; Code:
 
 (require 'cider-client)
+(require 'cider-common) ; for `cider-auto-select-buffer-p'
 (require 'cider-popup)
 (require 'cider-eval)
 (require 'cider-inspector)
@@ -38,6 +39,8 @@
   '("Profile"
     ["Toggle var profiling" cider-profile-toggle]
     ["Toggle namespace profiling" cider-profile-ns-toggle]
+    ["List what's profiled" cider-profile-list]
+    ["Stop profiling everything" cider-unprofile-all]
     "--"
     ["Display summary" cider-profile-summary]
     ["Clear data" cider-profile-clear])
@@ -54,6 +57,8 @@
     (define-key map (kbd "C-s") #'cider-profile-summary)
     (define-key map (kbd "n") #'cider-profile-ns-toggle)
     (define-key map (kbd "C-n") #'cider-profile-ns-toggle)
+    (define-key map (kbd "l") #'cider-profile-list)
+    (define-key map (kbd "u") #'cider-unprofile-all)
     map)
   "CIDER profiler keymap, grouping the profiling commands.
 No longer bound by default - `C-c C-=' opens `cider-profile-menu' instead - but
@@ -64,7 +69,9 @@ retained so existing user bindings into this prefix keep working.")
   "Transient menu for CIDER's profiling commands."
   [["Profile"
     ("t" "Toggle var profiling" cider-profile-toggle)
-    ("n" "Toggle namespace profiling" cider-profile-ns-toggle)]
+    ("n" "Toggle namespace profiling" cider-profile-ns-toggle)
+    ("l" "List what's profiled" cider-profile-list)
+    ("u" "Stop profiling everything" cider-unprofile-all)]
    ["Data"
     ("s" "Display summary" cider-profile-summary)
     ("c" "Clear data" cider-profile-clear)]]
@@ -136,6 +143,60 @@ no symbol at point, prompt for the var."
     (if-let* ((sym (and (not query) (cider-symbol-at-point))))
         (funcall toggle sym)
       (cider-read-symbol-name "Toggle profiling for var: " toggle))))
+
+;;; What's profiled
+
+(defconst cider-profiled-buffer "*cider-profiled*"
+  "The name of the buffer listing the profiled vars and namespaces.")
+
+(defun cider-profile--var-ns (var)
+  "Return the namespace of VAR, a qualified name like \"my.ns/my-fn\"."
+  (car (split-string var "/")))
+
+(defun cider-profile-list--render (nses vars)
+  "Render the profiled NSES and VARS in `cider-profiled-buffer'.
+The server lists the functions of a profiled namespace among the VARS as
+well.  Those are left out here, as the namespace stands for them."
+  (let ((vars (seq-remove (lambda (var) (member (cider-profile--var-ns var) nses))
+                          vars)))
+    (with-current-buffer (cider-popup-buffer cider-profiled-buffer
+                                             (cider-auto-select-buffer-p 'profile 'default)
+                                             (cider--preferred-clojure-mode))
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (when nses
+          (insert ";; Profiled namespaces\n")
+          (dolist (ns (sort (copy-sequence nses) #'string<))
+            (insert ns "\n"))
+          (insert "\n"))
+        (when vars
+          (insert ";; Profiled vars\n")
+          (dolist (var (sort (copy-sequence vars) #'string<))
+            (insert var "\n")))
+        (goto-char (point-min))))))
+
+;;;###autoload
+(defun cider-profile-list ()
+  "Display the vars and namespaces that are being profiled."
+  (interactive)
+  (let* ((response (cider-nrepl-sync-request '("op" "cider/profile-list")))
+         (vars (nrepl-dict-get response "vars"))
+         (nses (nrepl-dict-get response "namespaces")))
+    (if (and (null vars) (null nses))
+        (message "Nothing is being profiled")
+      (cider-profile-list--render nses vars))))
+
+;;;###autoload
+(defun cider-unprofile-all ()
+  "Stop profiling every var and namespace that's being profiled.
+The data collected so far stays, see `cider-profile-clear' for that."
+  (interactive)
+  (cider-nrepl-send-request
+   '("op" "cider/unprofile")
+   (cider-profile--make-response-handler
+    (lambda (value)
+      (when (equal value "unprofiled")
+        (message "Stopped profiling everything"))))))
 
 ;;;###autoload
 (defun cider-profile-summary ()
