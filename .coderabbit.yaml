@@ -1,0 +1,318 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# How CodeRabbit reviews CIDER's pull requests. The instructions below say
+# where each part of the code tends to go wrong, and the checks are the
+# project's rules for what a change has to come with.
+language: en-US
+tone_instructions: >-
+  Terse and concrete. State the defect, the input that triggers it and
+  what happens. No praise, no summaries of the change, no emojis, no
+  hedging. If you are not sure something is a bug, say what would tell.
+
+reviews:
+  profile: chill
+  # The description is written by hand and stays that way.
+  high_level_summary: false
+  collapse_walkthrough: true
+  changed_files_summary: false
+  sequence_diagrams: false
+  estimate_code_review_effort: false
+  related_issues: false
+  related_prs: false
+  suggested_labels: false
+  suggested_reviewers: false
+  in_progress_fortune: false
+  poem: false
+  review_status: false
+  auto_review:
+    enabled: true
+    drafts: false
+  # Nothing gets pushed to a branch on the reviewer's initiative.
+  finishing_touches:
+    unit_tests:
+      enabled: false
+    simplify:
+      enabled: false
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
+      enabled: false
+  path_filters:
+    - "!lisp/cider-autoloads.el"
+    - "!doc/modules/ROOT/assets/**"
+    - "!logo/**"
+    - "!refcard/*.pdf"
+    - "!**/*.gif"
+    - "!**/*.png"
+  tools:
+    # CI byte-compiles, runs checkdoc and codespell. These cover what
+    # it doesn't.
+    actionlint:
+      enabled: true
+    zizmor:
+      enabled: true
+    shellcheck:
+      enabled: true
+    gitleaks:
+      enabled: true
+    yamllint:
+      enabled: false
+    markdownlint:
+      enabled: false
+    languagetool:
+      enabled: false
+  pre_merge_checks:
+    title:
+      mode: warning
+      requirements: >-
+        Imperative mood, under 70 characters, no trailing period, no
+        "feat:" or "fix:" prefix.
+    description:
+      mode: "off"
+    issue_assessment:
+      mode: warning
+    custom_checks:
+      - name: Changelog entry
+        mode: warning
+        instructions: >-
+          Pass if the PR changes nothing a user of CIDER could notice:
+          only tests, CI, .coderabbit.yaml, comments, or a refactoring
+          with no change in behaviour. Pass as well if it fixes a bug in
+          something added since the last release, as that never shipped.
+          Otherwise the PR must add a line to CHANGELOG.md under
+          "## master (unreleased)", in the section that fits ("New
+          features", "Changes" or "Bugs fixed"), in the commit that makes
+          the change. The line is one sentence and starts with a link to
+          this PR or to the issue it fixes, like
+          "- [#4236](https://github.com/clojure-emacs/cider/issues/4236): ...".
+          Fail if the entry is missing, has no leading link, or is in a
+          commit of its own.
+      - name: Tests
+        mode: warning
+        instructions: >-
+          Pass if the PR changes no behaviour of the code under lisp/. A
+          change in behaviour needs a Buttercup spec in the matching
+          test/cider-<module>-tests.el (or nrepl-<module>-tests.el) that
+          fails without it. If the PR changes behaviour that a spec under
+          test/clojure-ts-mode/ also pins, that spec has to change with
+          it. Fail when a spec is missing, naming the behaviour that's
+          untested.
+      - name: The manual
+        mode: warning
+        instructions: >-
+          Pass if the PR adds or renames no interactive command, user
+          option (defcustom), face or key binding, and doesn't change
+          what an existing one does. Otherwise the manual under
+          doc/modules/ROOT/pages/ has to say so in the same PR: a new
+          option or command is described on the page of its feature, a
+          new or changed key binding is in that page's table and in
+          keybindings.adoc. Fail naming what the manual doesn't mention,
+          or still describes the old way.
+      - name: No new dependency
+        mode: error
+        instructions: >-
+          Fail if the PR adds a package to Package-Requires in
+          lisp/cider.el or raises the version of one there, or has a file
+          under lisp/ require a library that is neither part of Emacs 28
+          nor in Package-Requires (clojure-mode, compat, parseedn, queue,
+          spinner, seq, sesman, transient). An optional integration that
+          is loaded with (require ... nil t) or guarded with fboundp or
+          featurep passes, and so do libraries used only under test/.
+          Pass otherwise.
+  path_instructions:
+    - path: "**"
+      instructions: |
+        CIDER is a Clojure development environment for Emacs: an nREPL
+        client (lisp/nrepl-*.el) and the features on top of it
+        (lisp/cider-*.el). It supports Emacs 28 and newer, talks to
+        nREPL servers with and without the cider-nrepl middleware, and to
+        Clojure, ClojureScript, babashka, nbb, Basilisp and other
+        dialects.
+
+        Report, most severe first:
+        1. Bugs: an input or a sequence of events that gives a wrong
+           result, a hang, an error in a hook, timer or process filter,
+           or a buffer or process that's left behind. Give the input.
+        2. Broken project rules (below).
+        3. A behaviour change with no spec, or with a spec that passes
+           without the change.
+
+        Don't report: style, naming, indentation or line length
+        (checkdoc and the maintainer have those), missing docstrings,
+        "consider extracting" refactorings, defensive nil checks for
+        values that can't be nil, or anything a general Emacs Lisp style
+        guide would say. Don't suggest adding a library. Don't restate
+        what the code does.
+
+        Rules that hold everywhere:
+        - Emacs 28. The byte-compile job runs there with warnings as
+          errors, so these are findings in lisp/: a function, macro or
+          variable added in Emacs 29 or later that compat doesn't
+          provide (interactive commands and renamed variables are not
+          covered by compat; a function whose signature changed needs
+          compat-call), `when-let*', `if-let*' or `and-let*' binding
+          `_', a `defface' without `:group', and a `define-key' call
+          split over several lines. `when-let' and `if-let' without the
+          star are obsolete: use the starred forms.
+        - Names start with `cider-' or `nrepl-', with `--' after the
+          prefix for anything internal. A new public name is a
+          commitment, so say when something public looks internal.
+        - A new `defcustom' has a `:type' its default fits and a
+          `:package-version' of the form (cider . "X.Y.Z") naming the
+          version under development, never `:version'. Removing or
+          renaming a public function, command or option goes through
+          `define-obsolete-function-alias', `make-obsolete' or their
+          variable counterparts, with that same version.
+        - Docstrings quote symbols as `symbol', name arguments in
+          capitals and put two spaces after a period. Markdown and
+          AsciiDoc use backticks. Prose anywhere doesn't use "--" as a
+          dash.
+        - Nothing blocks Emacs without a limit. A new
+          `accept-process-output' or `sleep-for' loop, or a synchronous
+          request made from a hook that runs while typing
+          (post-command, eldoc, font-lock, completion), is a finding
+          unless it can be interrupted and the comment says what ends
+          it.
+    - path: "lisp/nrepl-*.el"
+      instructions: |
+        The nREPL client: bencode, the connection process and its
+        filter, the queue of pending requests and the server process.
+        It knows nothing of CIDER: a `cider-' function or variable used
+        here is a finding. Look for: a response that arrives in several
+        chunks or several responses in one chunk, bytes of a multibyte
+        character split between chunks, a callback that's never removed
+        from the pending requests, a callback that signals inside the
+        process filter (it must not take the connection down), responses
+        that arrive after "done", after an interrupt, or after the
+        connection or its buffer was killed, and a synchronous request
+        that waits past its timeout or can't be quit with C-g. Code
+        that runs from a filter or sentinel can't assume which buffer is
+        current. On Windows there's no SIGINT for the server process
+        and paths have drive letters.
+    - path: "lisp/cider-{client,connection,session,eval-fallbacks,endpoint,jack-in,cljs}.el"
+      instructions: |
+        Connections and requests. Features send requests with
+        `cider-nrepl-send-request', `cider-nrepl-sync-request' and
+        `cider-nrepl-send-sync-request', which check for a connection
+        and for the op, so a direct call to a low-level `nrepl-'
+        sender from a feature is a finding (a spec keeps an allowlist).
+
+        A request has to work, or fail with a clear message, on: the
+        cider-nrepl version CIDER injects, an older cider-nrepl (the
+        version is checked with `cider--middleware-at-least-p', and the
+        old request stays for it), a server without cider-nrepl, and a
+        ClojureScript REPL. Say which of these a change forgot. Ops are
+        called by their "cider/" names.
+
+        cider-eval-fallbacks.el holds Clojure code that stands in for an
+        op the server lacks. Its header lists what that code may use,
+        since it runs on every Clojure dialect: check new code against
+        that list, and that it can't fail because of the arguments of a
+        request. Anything from the user spliced into Clojure code is a
+        finding unless it's quoted for the reader: say what input
+        breaks out of it.
+
+        Jack-in builds command lines for lein, the Clojure CLI, Gradle,
+        babashka, nbb, shadow-cljs and others, on Unix shells, cmd and
+        PowerShell, and over TRAMP. For a change there, say what value
+        of a project path, alias or user option breaks the quoting.
+    - path: "lisp/cider-{repl,eval,mode,overlays,completion,completion-context,eldoc,doc,docstring,find,format,ns,ns-state,macroexpansion,macrostep,history,popup,scratch,selector,util,common,resolve,compilation}.el"
+      instructions: |
+        Editing and the REPL. For anything that reads the buffer around
+        point, walk through: an empty buffer, point at either end,
+        point in a string, a comment, a `comment' form or a reader
+        conditional, unbalanced parens, a buffer with no `ns' form, a
+        narrowed buffer, and both `clojure-mode' and `clojure-ts-mode'
+        (no call to a `clojure--' private function, and nothing that
+        assumes `syntax-ppss' data the tree-sitter mode doesn't set).
+        Commands leave point, mark, the match data and the window
+        configuration as they found them unless moving is the point.
+
+        Callbacks of asynchronous requests run later: the buffer they
+        were started from may be killed, changed or showing another
+        namespace by then. A callback that writes to a buffer without
+        checking `buffer-live-p', or that uses a position saved as a
+        number instead of a marker, is a finding. Code on
+        `post-command-hook', eldoc, font-lock or completion paths runs
+        on every keystroke: a request to the server there needs a cache
+        or has to be asynchronous.
+
+        File names from the server go through
+        `cider--translate-path-from-nrepl' and the ones sent to it
+        through `cider--translate-path-to-nrepl', as the server may be
+        in a container or on another machine. `default-directory' may
+        be a TRAMP path.
+
+        The REPL buffer mixes output from the server, which can arrive
+        at any time and in pieces, with input being typed. Check the
+        input and output markers after every insertion, read-only and
+        field text properties on what's inserted, and very long lines
+        and outputs.
+    - path: "lisp/cider-{inspector,stacktrace,test,debug,enlighten,tracing,tap,profile,log,browse-ns,browse-spec,classpath,apropos,clojuredocs,cheatsheet,tree-view,xref,xref-backend,xref-source,xref-tree,doctor,inspiration}.el"
+      instructions: |
+        Tools with buffers of their own. Check that a buffer is filled
+        with `inhibit-read-only' bound and left read-only, that
+        refreshing it keeps point where a user would expect, that
+        killing it mid-request or closing the connection under it
+        doesn't signal from a callback, and that a streaming
+        subscription (test progress, traces, taps, logs) is closed when
+        its buffer or connection goes away. Values from the server are
+        data: nREPL dicts are read with `nrepl-dict-get', and a missing
+        key, an empty list (which arrives as nil) or a server too old to
+        send a key must not signal. The debugger and enlighten are
+        Clojure-only, and most of these tools need cider-nrepl: say
+        when a change breaks the message a user gets without it.
+    - path: "test/**"
+      instructions: |
+        Buttercup specs, run on Emacs 28 to 31 on Linux, macOS and
+        Windows, with slow runners. Every `describe' has at least one
+        `it'. In `with-clojure-buffer' a "|" marks point, and the text
+        on either side of it has to pass codespell. A new `sleep-for'
+        or a fixed wait is a finding unless the delay is what's being
+        tested: wait for the condition with a limit instead. So is an
+        assertion on timing or on the order of asynchronous responses.
+        A spy on a function the code under test never calls proves
+        nothing: check that a new spec would fail without the change it
+        comes with. Specs under test/clojure-ts-mode/ mirror some of
+        the others for the tree-sitter mode and have to stay in step
+        with them. test/integration/ starts real servers, so each test
+        there needs a timeout and has to stop what it started.
+    - path: "doc/**"
+      instructions: |
+        The manual, in AsciiDoc for Antora. Check it against the code
+        in the same PR: an option, command, key binding or default the
+        page names has to exist and do what the page says, and Emacs
+        Lisp listings have to read and set options to values that fit
+        their type (specs check both). An xref has to point at a page
+        and anchor that exist. Don't comment on prose style.
+    - path: "CHANGELOG.md"
+      instructions: |
+        An entry is one sentence that starts with a link to its PR or
+        issue, in the right section under "master (unreleased)", and
+        says what changed for the user, not how. A few bullets under it
+        are fine when one sentence can't carry it. A fix for something
+        that was never released gets no entry.
+    - path: "{.github/workflows/**,.circleci/**}"
+      instructions: |
+        Third-party actions pinned to a version, no secrets in pull
+        request jobs, least permissions. Lint and byte-compilation stay
+        on Emacs 28, the oldest supported version. A step that
+        downloads something retries or is cached, since Maven Central
+        and the package archives fail now and then. Jobs that can hang
+        have a timeout.
+
+chat:
+  art: false
+  auto_reply: true
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - .github/CONTRIBUTING.md
+      - doc/modules/ROOT/pages/contributing/hacking.adoc
+  learnings:
+    scope: local
+  web_search:
+    enabled: true
