@@ -1033,13 +1033,15 @@ positional shim retained for backward compatibility."
                  (funcall callback resp))
                (nrepl--merge response resp)))
          status
-         (id (nrepl-send-request request cb connection tooling)))
+         (id (nrepl-send-request request cb connection tooling))
+         (process (get-buffer-process connection)))
     (unwind-protect
         (progn
-          (while (and (not (member "done" status))
+          ;; The status is read right after the wait, so the loop ends as
+          ;; soon as the response is in.
+          (while (and (not (member "done" (setq status (nrepl-dict-get response "status"))))
                       (not (and abort-on-input
                                 (input-pending-p))))
-            (setq status (nrepl-dict-get response "status"))
             ;; On a need-input response the eval is blocked reading stdin and
             ;; won't finish on its own, so forward it to the user (who provides
             ;; input or cancels) instead of waiting for the timeout.
@@ -1059,7 +1061,16 @@ positional shim retained for backward compatibility."
                        (nrepl-plist-get request "op") nrepl-sync-request-timeout)))
             ;; Clean up the response, otherwise we might repeatedly ask for input.
             (nrepl-dict-put response "status" (remove "need-input" status))
-            (accept-process-output nil 0.01))
+            ;; Waiting on the connection's own process returns the moment it
+            ;; has output.  With no process to wait on, the wait is over only
+            ;; when its time is up, however early the response arrives.  A dead
+            ;; process would return at once, and spin the loop until the
+            ;; request times out, and one locked to another thread can't be
+            ;; waited on from this one.
+            (accept-process-output (and (process-live-p process)
+                                        (eq (process-thread process) (current-thread))
+                                        process)
+                                   0.01))
           ;; If we couldn't finish, return nil.
           (when (member "done" status)
             (nrepl-dbind-response response (ex err eval-error)
