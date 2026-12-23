@@ -87,7 +87,7 @@ These are used for presentation purposes."
   ;; otherwise evaluation in the opened buffer fails with "No linked CIDER
   ;; sessions" (see https://github.com/clojure-emacs/cider/issues/4118).
   (let ((origin-repl (ignore-errors (cider-current-repl))))
-    (when-let* ((info (cider-var-info var))
+    (when-let* ((info (cider-var-info var nil cider-info-location-keys))
                 (line (nrepl-dict-get info "line"))
                 (file (cider--xref-extract-file info))
                 (buf (cider--find-buffer-for-file file)))

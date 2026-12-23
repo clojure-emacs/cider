@@ -275,7 +275,7 @@ which is more approximate but works without a connected REPL."
 Resolution collapses aliases and refers down to the canonical namespace and
 name, so a single round-trip turns the symbol at point into something the source
 search can look for everywhere."
-  (when-let* ((info (cider-var-info var))
+  (when-let* ((info (cider-var-info var nil cider-info-name-keys))
               (ns (nrepl-dict-get info "ns"))
               (name (nrepl-dict-get info "name")))
     (cons ns name)))

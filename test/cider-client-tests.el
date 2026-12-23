@@ -324,6 +324,40 @@
         (expect (plist-get kwargs :abort-on-input) :to-be 'abort)
         (expect (plist-get kwargs :callback) :to-be #'ignore)))))
 
+(describe "cider-info-request"
+  :var (request)
+  (before-each
+    (spy-on 'cider-current-repl :and-return-value 'repl)
+    (spy-on 'cider-current-ns :and-return-value "user")
+    (spy-on 'cider-nrepl-sync-request :and-call-fake
+            (lambda (req &rest _) (setq request req) (nrepl-dict "status" '("done")))))
+
+  (it "asks for the keys it's given"
+    (cider-info-request :sym "str" :keys '("file" "line"))
+    (expect (cider-plist-get request "keys") :to-equal '("file" "line")))
+
+  (it "asks for everything without any"
+    (cider-info-request :sym "str")
+    (expect (member "keys" request) :to-be nil)))
+
+(describe "the keys cider-var-info and cider-member-info ask for"
+  (before-each
+    (spy-on 'cider-nrepl-op-supported-p :and-return-value t)
+    (spy-on 'cider-completion-get-context :and-return-value nil)
+    (spy-on 'cider-info-request :and-return-value (nrepl-dict "name" "str")))
+
+  (it "are the ones of the caller"
+    (cider-var-info "str" nil cider-info-name-keys)
+    (expect (plist-get (spy-calls-args-for 'cider-info-request 0) :keys)
+            :to-equal cider-info-name-keys)
+    (cider-member-info "java.lang.String" "length" cider-info-location-keys)
+    (expect (plist-get (spy-calls-args-for 'cider-info-request 1) :keys)
+            :to-equal cider-info-location-keys))
+
+  (it "are all of them by default"
+    (cider-var-info "str")
+    (expect (plist-get (spy-calls-args-for 'cider-info-request 0) :keys) :to-be nil)))
+
 (describe "cider-sync-request:info"
   (it "delegates to cider-info-request with positional args mapped to keywords"
     (let (captured)

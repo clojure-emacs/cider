@@ -80,7 +80,7 @@ hint when it can't be.  OP's availability is enforced by the sender when sent."
   (cider-ensure-session)
   (let* ((symbol (or symbol (cider-symbol-at-point)
                      (cider--read-symbol noun)))
-         (info (or (cider-var-info symbol)
+         (info (or (cider-var-info symbol nil cider-info-name-keys)
                    (user-error "%s" (cider-resolution-failure-message symbol))))
          (var (concat (nrepl-dict-get info "ns") "/" (nrepl-dict-get info "name")))
          ;; capture the source buffer's namespace now - by the time a node is
@@ -290,7 +290,7 @@ values only.  Clojure-on-the-JVM only."
   (cider-ensure-session)
   (let* ((symbol (or symbol (cider-symbol-at-point)
                      (cider--read-symbol "Implementations of")))
-         (info (or (cider-var-info symbol)
+         (info (or (cider-var-info symbol nil cider-info-name-keys)
                    (user-error "%s" (cider-resolution-failure-message symbol))))
          (var (concat (nrepl-dict-get info "ns") "/" (nrepl-dict-get info "name")))
          (plan (if (cider-nrepl-op-supported-p "cider/who-implements")

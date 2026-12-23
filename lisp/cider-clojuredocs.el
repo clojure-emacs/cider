@@ -84,7 +84,7 @@ We need to handle \"?\", \".\", \"..\" and \"/\"."
 
 (defun cider-clojuredocs-web-lookup (sym)
   "Open the ClojureDocs documentation for SYM in a web browser."
-  (if-let* ((var-info (cider-var-info sym)))
+  (if-let* ((var-info (cider-var-info sym nil cider-info-name-keys)))
       (let ((name (nrepl-dict-get var-info "name"))
             (ns (nrepl-dict-get var-info "ns")))
         (browse-url (cider-clojuredocs-url name ns)))

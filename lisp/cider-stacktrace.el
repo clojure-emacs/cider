@@ -562,8 +562,9 @@ Achieved by destructively manipulating `cider-stacktrace-suppressed-errors'."
       (let* ((var (button-get button 'var))
              (class (button-get button 'class))
              (method (button-get button 'method))
-             (info (or (and var (cider-var-info var))
-                       (and class method (cider-member-info class method))
+             (info (or (and var (cider-var-info var nil cider-info-location-keys))
+                       (and class method
+                            (cider-member-info class method cider-info-location-keys))
                        (nrepl-dict)))
              ;; Stacktrace returns more accurate line numbers, but if the
              ;; function's line was unreliable, then so is the stacktrace by the

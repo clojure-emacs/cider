@@ -331,7 +331,8 @@
   (it "asks the server about a var the report doesn't locate"
     (with-temp-buffer
       (cider-test-highlight-problems results nil)
-      (expect 'cider-var-info :to-have-been-called-with "a.b-test/fails")
+      (expect 'cider-var-info :to-have-been-called-with
+              "a.b-test/fails" nil cider-info-location-keys)
       (expect 'cider-find-file :to-have-been-called-with "/tmp/asked.clj")
       (expect 'cider-test--add-fringe-indicator
               :to-have-been-called-with (current-buffer) 7 nil))))

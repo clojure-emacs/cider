@@ -328,7 +328,7 @@ characters, which keeps an empty prompt from asking for every symbol."
   "Open VAR's definition in a buffer.
 Returns the cons of the buffer itself and the location of VAR's definition
 in the buffer."
-  (when-let* ((info (cider-var-info var))
+  (when-let* ((info (cider-var-info var nil cider-info-location-keys))
               (file (nrepl-dict-get info "file"))
               (line (nrepl-dict-get info "line"))
               (buffer (cider-find-file file)))
