@@ -166,7 +166,8 @@
                                         'file "repro.clj"
                                         'line 12)))
         (cider-stacktrace-navigate button)
-        (expect 'cider-var-info :to-have-been-called-with "repro/named")
+        (expect 'cider-var-info :to-have-been-called-with
+                "repro/named" nil cider-info-location-keys)
         (expect 'cider--jump-to-loc-from-info :to-have-been-called)))))
 
 (describe "cider-stacktrace-emit-indented"

@@ -121,7 +121,7 @@ the symbol found by the xref search as argument."
   "Report that no NOUN (e.g. \"references\") were found for SYMBOL.
 When SYMBOL doesn't resolve, hint at why instead - a typo or an unloaded
 namespace is a likelier cause than a var that genuinely has none."
-  (if (cider-var-info symbol)
+  (if (cider-var-info symbol nil cider-info-name-keys)
       (message "No %s found for %S in currently loaded namespaces" noun symbol)
     (user-error "%s" (cider-resolution-failure-message symbol))))
 
@@ -180,7 +180,7 @@ function `cider-who-calls' is usually the better tool."
   (interactive)
   (let ((symbol (or symbol (cider-symbol-at-point)
                     (cider--read-symbol "Macro use sites of"))))
-    (when-let* ((info (cider-var-info symbol)))
+    (when-let* ((info (cider-var-info symbol nil '("name" "macro"))))
       (unless (string= (nrepl-dict-get info "macro") "true")
         (message "%s doesn't look like a macro; showing its source references anyway"
                  symbol)))

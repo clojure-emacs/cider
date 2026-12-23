@@ -858,7 +858,7 @@ so it isn't announced again.  Return the report buffer."
 (defun cider-find-var-file (ns var)
   "Return the buffer visiting the file in which the NS VAR is defined.
 Or nil if not found."
-  (when-let* ((info (cider-var-info (concat ns "/" var)))
+  (when-let* ((info (cider-var-info (concat ns "/" var) nil cider-info-location-keys))
               (file (nrepl-dict-get info "file")))
     (cider-find-file file)))
 
@@ -889,7 +889,7 @@ LOCATIONS is what the test report said about it.  A report that doesn't name
 the var, as one of an older cider-nrepl, has the server asked about it,
 which is a request for every var."
   (when-let* ((info (or (nrepl-dict-get-in locations (list ns var))
-                        (cider-var-info (concat ns "/" var))))
+                        (cider-var-info (concat ns "/" var) nil cider-info-location-keys)))
               (file (nrepl-dict-get info "file")))
     (cons file (nrepl-dict-get info "line"))))
 

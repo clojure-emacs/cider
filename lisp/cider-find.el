@@ -36,7 +36,7 @@
   "Find the definition of VAR, optionally at a specific LINE.
 
 Display the results in a different window."
-  (if-let* ((info (cider-var-info var)))
+  (if-let* ((info (cider-var-info var nil cider-info-location-keys)))
       (progn
         (when line (setq info (nrepl-dict-put info "line" line)))
         (cider--jump-to-loc-from-info info t))
@@ -44,7 +44,7 @@ Display the results in a different window."
 
 (defun cider--find-var (var &optional line)
   "Find the definition of VAR, optionally at a specific LINE."
-  (if-let* ((info (cider-var-info var)))
+  (if-let* ((info (cider-var-info var nil cider-info-location-keys)))
       (progn
         (when line (setq info (nrepl-dict-put info "line" line)))
         (cider--jump-to-loc-from-info info))
@@ -84,7 +84,7 @@ thing at point."
   "Find the SYMBOL-FILE at point.
 CALLBACK upon failure to invoke prompt if not prompted previously.
 Show results in a different window if OTHER-WINDOW is true."
-  (if-let* ((info (cider-var-info symbol-file)))
+  (if-let* ((info (cider-var-info symbol-file nil cider-info-location-keys)))
       (cider--jump-to-loc-from-info info other-window)
     (progn
       (if-let* ((resource (cider-sync-request:resource symbol-file))

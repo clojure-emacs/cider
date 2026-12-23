@@ -722,20 +722,34 @@ contain a `candidates' key, it is returned as is."
           info)
       var-info)))
 
-(defun cider-var-info (var &optional all)
+(defconst cider-info-location-keys '("ns" "name" "class" "member" "file" "file-url" "line" "column")
+  "The keys of an info dict that say what a symbol is and where it's defined.
+For the KEYS of `cider-var-info' and `cider-member-info'.")
+
+(defconst cider-info-name-keys '("ns" "name" "class" "member")
+  "The keys of an info dict that say what a symbol is.
+For the KEYS of `cider-var-info' and `cider-member-info'.")
+
+(defun cider-var-info (var &optional all keys)
   "Return info for VAR as an nREPL dict.
 When multiple matching vars are returned you'll be prompted to select one,
-unless ALL is truthy."
+unless ALL is truthy.
+
+KEYS is a list of the keys the caller needs of the dict, like
+`cider-info-location-keys'.  Without it the dict has everything known of
+VAR, which is a lot to transfer and decode for a class.  A server that
+doesn't know of KEYS, like a cider-nrepl older than 0.66.0-alpha4, returns everything."
   (when (and var (not (string= var "")))
     (let ((var-info (cond
-                     ((cider-nrepl-op-supported-p "cider/info") (cider-info-request :sym var :context (cider-completion-get-context t)))
+                     ((cider-nrepl-op-supported-p "cider/info") (cider-info-request :sym var :context (cider-completion-get-context t) :keys keys))
                      ((cider-nrepl-op-supported-p "lookup") (cider-sync-request:lookup var)))))
       (if all var-info (cider--var-choice var-info)))))
 
-(defun cider-member-info (class member)
-  "Return info for MEMBER of CLASS as an nREPL dict."
+(defun cider-member-info (class member &optional keys)
+  "Return info for MEMBER of CLASS as an nREPL dict.
+KEYS is a list of the keys the caller needs of it, as in `cider-var-info'."
   (when (and class member)
-    (cider-info-request :class class :member member :context (cider-completion-get-context t))))
+    (cider-info-request :class class :member member :context (cider-completion-get-context t) :keys keys)))
 
 
 ;;; Namespace and symbol resolution diagnostics
@@ -1011,8 +1025,9 @@ CONTEXT represents a completion context for compliment."
                                  "session" (cider-nrepl-eval-session))
                            :abort-on-input 'abort-on-input))
 
-(cl-defun cider-info-request (&key sym class member context)
+(cl-defun cider-info-request (&key sym class member context keys)
   "Send \"info\" op with parameters SYM or CLASS and MEMBER, honor CONTEXT.
+KEYS is a list of the keys to ask for of the info, instead of all of it.
 
 This is the keyword-argument form; `cider-sync-request:info' is the legacy
 positional shim retained for backward compatibility."
@@ -1023,6 +1038,7 @@ positional shim retained for backward compatibility."
             ,@(when class `("class" ,class))
             ,@(when member `("member" ,member))
             ,@(when context `("context" ,context))
+            ,@(when keys `("keys" ,keys))
             ,@(when cider-download-java-sources `("download-sources-jar" "1"))))
          (callback
           (lambda (resp)
