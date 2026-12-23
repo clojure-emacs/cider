@@ -544,6 +544,50 @@
         (when (process-live-p server-process) (delete-process server-process))
         (when (buffer-live-p server-buffer) (kill-buffer server-buffer))))))
 
+(describe "nrepl-sync-request waiting for the response"
+  :var (callback)
+  (before-each
+    (spy-on 'nrepl-send-request :and-call-fake
+            (lambda (_request cb &rest _) (setq callback cb) "1"))
+    (spy-on 'nrepl--mark-id-completed)
+    ;; the response comes in while the request waits for it
+    (spy-on 'accept-process-output :and-call-fake
+            (lambda (&rest _) (funcall callback '(dict "id" "1" "status" ("done"))) t)))
+
+  (it "waits on the process of the connection, and only until the response is in"
+    (with-temp-buffer
+      (let ((process (make-pipe-process :name "nrepl-sync-wait" :buffer (current-buffer)
+                                        :noquery t)))
+        (unwind-protect
+            (progn
+              (expect (nrepl-dict-get (nrepl-sync-request '("op" "x") (current-buffer)) "status")
+                      :to-equal '("done"))
+              (expect (spy-calls-count 'accept-process-output) :to-equal 1)
+              (expect (car (spy-calls-args-for 'accept-process-output 0)) :to-be process))
+          (delete-process process)))))
+
+  (it "doesn't wait on a process that's locked to another thread"
+    (with-temp-buffer
+      (let ((process (make-pipe-process :name "nrepl-sync-wait" :buffer (current-buffer)
+                                        :noquery t)))
+        (spy-on 'process-thread :and-return-value 'another-thread)
+        (unwind-protect
+            (progn
+              (nrepl-sync-request '("op" "x") (current-buffer))
+              (expect (car (spy-calls-args-for 'accept-process-output 0)) :to-be nil))
+          (delete-process process)))))
+
+  (it "doesn't wait on a process that's dead"
+    (with-temp-buffer
+      (let ((process (make-pipe-process :name "nrepl-sync-wait" :buffer (current-buffer)
+                                        :noquery t)))
+        (spy-on 'process-live-p :and-return-value nil)
+        (unwind-protect
+            (progn
+              (nrepl-sync-request '("op" "x") (current-buffer))
+              (expect (car (spy-calls-args-for 'accept-process-output 0)) :to-be nil))
+          (delete-process process))))))
+
 (describe "nrepl-make-response-handler legacy shim"
   ;; Makes sure the obsolete shim still consults the global handler hooks
   ;; and emits the legacy status messages, so extension code that targeted

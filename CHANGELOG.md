@@ -36,6 +36,7 @@
 
 ### Changes
 
+- [#4276](https://github.com/clojure-emacs/cider/pull/4276): Return from a synchronous request as soon as its response is in, where every one of them, like the ones of completion and `cider-find-var`, waited some 20ms longer.
 - [#4272](https://github.com/clojure-emacs/cider/pull/4272): Stop asking the server on every cursor move for the eldoc of a symbol it knows nothing of, like a local: eldoc remembers the answers for the symbols of a buffer until the next evaluation.
 - [#4272](https://github.com/clojure-emacs/cider/pull/4272): Show a Java field under its name in eldoc with a cider-nrepl older than 0.66 too, where only its class was shown.
 - [#4271](https://github.com/clojure-emacs/cider/pull/4271): Show the types of the arguments of Java methods and constructors in eldoc, the constructors of a class for `Classname.`, and static methods and fields under their own names, with cider-nrepl 0.66 or newer.
