@@ -169,9 +169,18 @@
 (describe "cider-interactive-eval"
   (it "ensures a connection before dispatching to REPLs (#3028)"
     (spy-on 'cider-ensure-session)
+    (spy-on 'cider--ensure-repl-to-eval-in)
     (spy-on 'cider-map-repls)
     (cider-interactive-eval "42")
     (expect 'cider-ensure-session :to-have-been-called))
+
+  (it "doesn't start waiting for a result when no REPL can take the form"
+    (spy-on 'cider-ensure-session)
+    (spy-on 'cider--ensure-repl-to-eval-in :and-call-fake
+            (lambda () (user-error "No cljs REPLs in current session")))
+    (spy-on 'cider--eval-pending-overlay-start)
+    (expect (cider-interactive-eval "42") :to-throw 'user-error)
+    (expect 'cider--eval-pending-overlay-start :not :to-have-been-called))
 
   (it "doesn't dispatch when there's no connection (#3028)"
     ;; Before this guard, `cider-eval-*' commands failed silently with no REPL.
@@ -192,6 +201,32 @@
         (with-temp-buffer
           (clojure-mode)
           (expect (cider-interactive-eval "(+ 1)") :not :to-throw))))))
+
+(describe "cider--ensure-repl-to-eval-in"
+  (it "does nothing when there's a REPL for the buffer"
+    (spy-on 'cider-map-repls :and-return-value '(repl))
+    (expect (cider--ensure-repl-to-eval-in) :not :to-throw))
+
+  (it "says what kind of REPL the session lacks"
+    (spy-on 'cider-map-repls :and-return-value nil)
+    (spy-on 'sesman-current-session :and-return-value nil)
+    (spy-on 'cider-repl-type-for-buffer :and-return-value 'cljs)
+    (spy-on 'cider--current-session-name :and-return-value "demo")
+    (let ((err (should-error (cider--ensure-repl-to-eval-in) :type 'user-error)))
+      (expect (error-message-string err) :to-match "No cljs REPLs")))
+
+  (it "says that a ClojureScript REPL isn't ready, and asks it for its state again"
+    (with-temp-buffer
+      (setq-local cider-repl-cljs-upgrade-pending t)
+      (let ((repl (current-buffer)))
+        (spy-on 'cider-map-repls :and-return-value nil)
+        (spy-on 'sesman-current-session :and-return-value (list "demo" repl))
+        (spy-on 'cider-nrepl-op-supported-p :and-return-value t)
+        (spy-on 'cider-nrepl-send-unhandled-request)
+        (let ((err (should-error (cider--ensure-repl-to-eval-in) :type 'user-error)))
+          (expect (error-message-string err) :to-match "ready yet"))
+        (expect 'cider-nrepl-send-unhandled-request
+                :to-have-been-called-with '("op" "cider/get-state") repl)))))
 
 (describe "cider--prep-interactive-eval"
   :var (reported)
@@ -1019,6 +1054,7 @@
       (cl-letf (((symbol-function 'pulse-momentary-highlight-region)
                  (lambda (&rest args) (setq pulsed args)))
                 ((symbol-function 'cider-ensure-session) #'ignore)
+                ((symbol-function 'cider--ensure-repl-to-eval-in) #'ignore)
                 ((symbol-function 'cider-map-repls) (lambda (&rest _) nil)))
         (with-clojure-buffer "(+ 1 2)|"
           (cider-interactive-eval nil nil (list 1 8))))
