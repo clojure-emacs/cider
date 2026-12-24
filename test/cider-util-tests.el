@@ -598,7 +598,7 @@
 (describe "cider-second-sexp-in-list"
   (it "returns the second sexp in the list"
     (with-clojure-buffer "(test-function arg1 arg2 arg|3)"
-      (expect (cider-second-sexp-in-list) :to-equal "arg1"))))
+      (expect (with-no-warnings (cider-second-sexp-in-list)) :to-equal "arg1"))))
 
 (describe "cider-ansi-color-string-detect"
   (it "detect ansi color successfully"
