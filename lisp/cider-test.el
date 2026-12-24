@@ -40,6 +40,7 @@
 (require 'cider-common)
 (require 'cider-client)
 (require 'cider-compilation)
+(require 'cider-ns-state)
 (require 'cider-popup)
 (require 'cider-stacktrace)
 (require 'cider-overlays)
@@ -1006,6 +1007,9 @@ running them."
   ;; zero REPLs when disconnected), so guard here to fail fast with a clear
   ;; error instead of silently doing nothing.
   (cider-ensure-session)
+  ;; A silent run is the one of `cider-auto-test-mode', after a load.
+  (unless silent
+    (cider-ns-state-load-stale-buffers 'test))
   (cider-test-clear-highlights)
   (let ((include-selectors
          (if prompt-for-filters
@@ -1238,7 +1242,9 @@ or in a corresponding test namespace is searched."
   "Like `cider-test-run-tests', but with less feedback.
 Only notify the user if there actually were any tests to run and only after
 the results are received."
-  (when (cider-connected-p)
+  (when (and (cider-connected-p)
+             ;; the command that's loading them is about to run something itself
+             (not cider-ns-state-loading-stale-buffers))
     (let ((cider-auto-select-test-report-buffer nil)
           (cider-test-show-report-on-success nil))
       (cider-test-run-ns-tests nil 'soft))))

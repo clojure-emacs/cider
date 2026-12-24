@@ -248,6 +248,36 @@ to run an arbitrary callback whenever the tests fail due to an exception.
 For this, you can safely redefine `cider.nrepl.middleware.test/*test-error-handler*`
 using vanilla Clojure; please refer to its docstring for more details.
 
+=== Loading What You've Edited Before a Run
+
+The test commands run the code that's loaded in the REPL. Edit a function or
+a test, forget to load the buffer, and the report you get is for the code as it
+was before. CIDER can load such buffers for you before it runs the tests:
+
+[source,lisp]
+----
+;; ask whether to load them
+(setq cider-load-stale-buffers 'prompt)
+
+;; load them without asking
+(setq cider-load-stale-buffers t)
+
+;; load them without asking, but only for the test commands
+(setq cider-load-stale-buffers '(test))
+----
+
+That covers every buffer of the session that's
+xref:usage/code_evaluation.adoc#_namespace_load_state_indicator[marked as stale]:
+loaded as a whole at some point and edited since, the test buffer and the one
+with the code under test alike. Buffers of test namespaces are loaded last;
+beyond that CIDER doesn't know which of them depends on which, so a changed
+macro and the code that uses it may need a second load.
+Buffers that were never loaded are left alone, and if one of the stale ones
+fails to load, the tests aren't run.
+
+NOTE: Evaluating only the form you've changed doesn't clear the stale marker,
+so such a buffer gets loaded again as well.
+
 == Running Tests Automatically (Test-Driven Development)
 
 CIDER provides a minor-mode that automatically runs all tests for a namespace
