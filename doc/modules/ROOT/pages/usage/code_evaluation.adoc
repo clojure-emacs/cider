@@ -414,6 +414,15 @@ bottom) with the same variable:
 (setq cider-eval-result-display 'echo)
 ----
 
+And if you don't want to see results at all, say because you read them in the
+inspector, you can turn off the echo area as well. Errors are still reported
+there:
+
+[source,lisp]
+----
+(setq cider-eval-result-display 'none)
+----
+
 Overlays that indicate errors are by default trimmed of file/line/phase information.
 
 (Example: the entire `Syntax error compiling at (src/ns.clj:227:3).` preamble)
