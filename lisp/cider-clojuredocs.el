@@ -77,10 +77,14 @@ We need to handle \"?\", \".\", \"..\" and \"/\"."
     (replace-regexp-in-string "/" "fs")))
 
 (defun cider-clojuredocs-url (name ns)
-  "Generate a ClojureDocs url from NAME and NS."
+  "Generate a ClojureDocs url from NAME and NS.
+ClojureDocs has no ClojureScript namespaces, so a namespace like cljs.core
+leads to its Clojure counterpart, clojure.core."
   (let ((base-url cider-clojuredocs-url))
     (when (and name ns)
-      (concat base-url ns "/" (cider-clojuredocs-replace-special name)))))
+      (concat base-url
+              (replace-regexp-in-string "\\`cljs\\." "clojure." ns)
+              "/" (cider-clojuredocs-replace-special name)))))
 
 (defun cider-clojuredocs-web-lookup (sym)
   "Open the ClojureDocs documentation for SYM in a web browser."

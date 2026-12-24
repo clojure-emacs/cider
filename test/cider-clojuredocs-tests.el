@@ -47,7 +47,14 @@
   (it "creates a clojuredocs search URL"
     (expect (cider-clojuredocs-url "even?" "clojure.core") :to-equal "https://clojuredocs.org/clojure.core/even_q")
     (expect (cider-clojuredocs-url nil "clojure.core") :to-be nil)
-    (expect (cider-clojuredocs-url "even?" nil) :to-be nil)))
+    (expect (cider-clojuredocs-url "even?" nil) :to-be nil))
+  (it "leads from a ClojureScript namespace to its Clojure counterpart"
+    (expect (cider-clojuredocs-url "case" "cljs.core")
+            :to-equal "https://clojuredocs.org/clojure.core/case")
+    (expect (cider-clojuredocs-url "pprint" "cljs.pprint")
+            :to-equal "https://clojuredocs.org/clojure.pprint/pprint")
+    (expect (cider-clojuredocs-url "go" "my.cljs.app")
+            :to-equal "https://clojuredocs.org/my.cljs.app/go")))
 
 (describe "cider-clojuredocs--strip-ns"
   (it "removes the namespace from qualified symbols"
