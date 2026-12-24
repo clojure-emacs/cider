@@ -221,7 +221,28 @@
     (spy-on 'cider-map-repls)
     (expect (cider-test-execute :loaded) :to-throw 'user-error)
     ;; the guard must fire before any REPL dispatch / side effect
-    (expect 'cider-map-repls :not :to-have-been-called)))
+    (expect 'cider-map-repls :not :to-have-been-called))
+
+  (describe "and the buffers edited since they were loaded"
+    (before-each
+      (spy-on 'cider-ensure-session)
+      (spy-on 'cider-test-clear-highlights)
+      (spy-on 'cider-map-repls)
+      (spy-on 'cider-ns-state-load-stale-buffers))
+
+    (it "has them loaded before the tests run"
+      (cider-test-execute "demo.core-test")
+      (expect 'cider-ns-state-load-stale-buffers :to-have-been-called-with 'test))
+
+    (it "leaves them alone in the silent run that follows a load"
+      (cider-test-execute "demo.core-test" nil 'silent)
+      (expect 'cider-ns-state-load-stale-buffers :not :to-have-been-called))
+
+    (it "doesn't run the tests when one of them fails to load"
+      (spy-on 'cider-ns-state-load-stale-buffers :and-call-fake
+              (lambda (_) (user-error "Loading failed")))
+      (expect (cider-test-execute "demo.core-test") :to-throw 'user-error)
+      (expect 'cider-map-repls :not :to-have-been-called))))
 
 (defun cider-test-tests--event (&rest plist)
   "Build a test-event dict out of PLIST."

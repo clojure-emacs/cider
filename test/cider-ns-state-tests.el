@@ -127,6 +127,193 @@
           (cider-ns-state--refresh)
           (expect cider-ns-state--loaded :to-be nil))))))
 
+(defmacro cider-ns-state-tests--with-buffers (specs &rest body)
+  "Run BODY with a file-visiting Clojure buffer for each of SPECS.
+A spec is (VAR NS STATE): VAR is bound to the buffer of the namespace NS,
+which is in the load STATE, `out-of-sync', `loaded' or `not-loaded'."
+  (declare (indent 1))
+  `(let ,(mapcar (lambda (spec)
+                   `(,(car spec) (generate-new-buffer ,(nth 1 spec))))
+                 specs)
+     (unwind-protect
+         (progn
+           ,@(mapcar
+              (lambda (spec)
+                `(with-current-buffer ,(car spec)
+                   (clojure-mode)
+                   (insert "(ns " ,(nth 1 spec) ")")
+                   (setq buffer-file-name (concat "/tmp/" ,(nth 1 spec) ".clj"))
+                   (pcase ,(nth 2 spec)
+                     ('not-loaded (setq-local cider-ns-state--loaded 'not-loaded))
+                     ('loaded (setq-local cider-ns-state--loaded t
+                                          cider-ns-state--loaded-tick (buffer-chars-modified-tick)))
+                     ('out-of-sync (setq-local cider-ns-state--loaded t
+                                               cider-ns-state--loaded-tick (1- (buffer-chars-modified-tick)))))))
+              specs)
+           ,@body)
+       ,@(mapcar (lambda (spec)
+                   `(with-current-buffer ,(car spec)
+                      (set-buffer-modified-p nil)
+                      (kill-buffer)))
+                 specs))))
+
+(describe "cider-ns-state-stale-buffers"
+  (before-each
+    (spy-on 'cider-connected-p :and-return-value t)
+    (spy-on 'cider-repls :and-return-value '(repl))
+    (spy-on 'cider-current-repl :and-return-value 'repl))
+
+  (it "lists the buffers edited since they were loaded, and no others"
+    (cider-ns-state-tests--with-buffers ((stale "demo.stale" 'out-of-sync)
+                                         (fresh "demo.fresh" 'loaded)
+                                         (unloaded "demo.unloaded" 'not-loaded))
+      (expect (cider-ns-state-stale-buffers) :to-equal (list stale))))
+
+  (it "puts the buffers of test namespaces last"
+    (cider-ns-state-tests--with-buffers ((a-test "demo.core-test" 'out-of-sync)
+                                         (core "demo.core" 'out-of-sync)
+                                         (b-test "demo.util-test" 'out-of-sync)
+                                         (util "demo.util" 'out-of-sync))
+      (let ((stale (cider-ns-state-stale-buffers)))
+        (expect (seq-sort-by #'buffer-name #'string< (seq-take stale 2))
+                :to-equal (list core util))
+        (expect (seq-sort-by #'buffer-name #'string< (seq-drop stale 2))
+                :to-equal (list a-test b-test)))))
+
+  (it "leaves out the buffers of another session"
+    (cider-ns-state-tests--with-buffers ((stale "demo.stale" 'out-of-sync))
+      (spy-on 'cider-current-repl :and-return-value 'another-repl)
+      (expect (cider-ns-state-stale-buffers) :to-be nil)))
+
+  (it "is nil without a connection"
+    (cider-ns-state-tests--with-buffers ((stale "demo.stale" 'out-of-sync))
+      (spy-on 'cider-repls :and-return-value nil)
+      (expect (cider-ns-state-stale-buffers) :to-be nil))))
+
+(describe "cider-ns-state-load-stale-buffers"
+  :var (loaded)
+  (before-each
+    (setq loaded nil)
+    (spy-on 'cider-connected-p :and-return-value t)
+    (spy-on 'cider-repls :and-return-value '(repl))
+    (spy-on 'cider-current-repl :and-return-value 'repl)
+    (spy-on 'cider-ns-state--load-buffer
+            :and-call-fake (lambda (buffer) (push buffer loaded) t))
+    (spy-on 'y-or-n-p :and-return-value t))
+
+  (it "loads nothing when the option is off"
+    (cider-ns-state-tests--with-buffers ((stale "demo.stale" 'out-of-sync))
+      (let ((cider-load-stale-buffers nil))
+        (cider-ns-state-load-stale-buffers 'test)
+        (expect loaded :to-be nil))))
+
+  (it "loads the stale buffers without asking when the option is t"
+    (cider-ns-state-tests--with-buffers ((stale "demo.stale" 'out-of-sync)
+                                         (fresh "demo.fresh" 'loaded))
+      (let ((cider-load-stale-buffers t))
+        (cider-ns-state-load-stale-buffers 'test)
+        (expect loaded :to-equal (list stale))
+        (expect 'y-or-n-p :not :to-have-been-called))))
+
+  (it "asks first when the option is `prompt', and takes no for an answer"
+    (cider-ns-state-tests--with-buffers ((stale "demo.stale" 'out-of-sync))
+      (let ((cider-load-stale-buffers 'prompt))
+        (cider-ns-state-load-stale-buffers 'run)
+        (expect 'y-or-n-p :to-have-been-called)
+        (expect loaded :to-equal (list stale))
+        (setq loaded nil)
+        (spy-on 'y-or-n-p :and-return-value nil)
+        (cider-ns-state-load-stale-buffers 'run)
+        (expect loaded :to-be nil))))
+
+  (it "loads only for the families of commands a list names"
+    (cider-ns-state-tests--with-buffers ((stale "demo.stale" 'out-of-sync))
+      (let ((cider-load-stale-buffers '(test)))
+        (cider-ns-state-load-stale-buffers 'run)
+        (expect loaded :to-be nil)
+        (cider-ns-state-load-stale-buffers 'test)
+        (expect loaded :to-equal (list stale))
+        (expect 'y-or-n-p :not :to-have-been-called))))
+
+  (it "doesn't ask when nothing is stale"
+    (cider-ns-state-tests--with-buffers ((fresh "demo.fresh" 'loaded))
+      (let ((cider-load-stale-buffers 'prompt))
+        (cider-ns-state-load-stale-buffers 'test)
+        (expect 'y-or-n-p :not :to-have-been-called))))
+
+  (it "stops the command when a buffer fails to load"
+    (cider-ns-state-tests--with-buffers ((core "demo.core" 'out-of-sync)
+                                         (core-test "demo.core-test" 'out-of-sync))
+      (spy-on 'cider-ns-state--load-buffer
+              :and-call-fake (lambda (buffer)
+                               (push buffer loaded)
+                               (user-error "Loading failed")))
+      (let ((cider-load-stale-buffers t))
+        (expect (cider-ns-state-load-stale-buffers 'test) :to-throw 'user-error)
+        ;; and it doesn't go on to the next one
+        (expect loaded :to-equal (list core))))))
+
+(describe "cider-ns-state--load-buffer"
+  :var (callback)
+  (before-each
+    (spy-on 'cider-map-repls :and-return-value '(repl))
+    (spy-on 'cider-load-file-handler
+            :and-call-fake (lambda (_buffer done-handler)
+                             (lambda (response)
+                               (when (member "done" (nrepl-dict-get response "status"))
+                                 (funcall done-handler nil))))))
+
+  (it "waits for the load to finish"
+    (let (finished)
+      (spy-on 'cider-load-buffer
+              :and-call-fake (lambda (_buffer cb)
+                               (run-at-time 0.02 nil
+                                            (lambda ()
+                                              (setq finished t)
+                                              (funcall cb (nrepl-dict "status" '("done")))))))
+      (with-temp-buffer
+        (expect (cider-ns-state--load-buffer (current-buffer)) :not :to-throw)
+        (expect finished :to-be-truthy))))
+
+  (it "fails when the load ends in an error"
+    (spy-on 'cider-load-buffer
+            :and-call-fake (lambda (_buffer cb)
+                             (funcall cb (nrepl-dict "status" '("eval-error")))
+                             (funcall cb (nrepl-dict "status" '("done")))))
+    (with-temp-buffer
+      (expect (cider-ns-state--load-buffer (current-buffer)) :to-throw 'user-error)))
+
+  (it "fails when the buffer is as stale after the load as before it"
+    (spy-on 'cider-load-buffer
+            :and-call-fake (lambda (_buffer cb)
+                             (funcall cb (nrepl-dict "status" '("done" "error")))))
+    (spy-on 'cider-ns-load-state :and-return-value 'out-of-sync)
+    (with-temp-buffer
+      (expect (cider-ns-state--load-buffer (current-buffer)) :to-throw 'user-error)))
+
+  (it "names the buffer when it can't be loaded at all"
+    (spy-on 'cider-load-buffer
+            :and-call-fake (lambda (&rest _) (user-error "Unmatched bracket or quote")))
+    (with-temp-buffer
+      (rename-buffer "core.clj" t)
+      (let ((err (should-error (cider-ns-state--load-buffer (current-buffer))
+                               :type 'user-error)))
+        (expect (error-message-string err) :to-match "core\\.clj")
+        (expect (error-message-string err) :to-match "Unmatched bracket"))))
+
+  (it "fails when there's no REPL to load the buffer in"
+    (spy-on 'cider-map-repls :and-return-value nil)
+    (spy-on 'cider-load-buffer)
+    (with-temp-buffer
+      (expect (cider-ns-state--load-buffer (current-buffer)) :to-throw 'user-error)
+      (expect 'cider-load-buffer :not :to-have-been-called)))
+
+  (it "gives up on a load that never finishes"
+    (spy-on 'cider-load-buffer)
+    (let ((cider-ns-state--load-timeout 0.05))
+      (with-temp-buffer
+        (expect (cider-ns-state--load-buffer (current-buffer)) :to-throw 'user-error)))))
+
 (describe "cider-ns-state setup/teardown"
   (it "adds a buffer-local focus hook and tears it down with the cached state"
     (with-temp-buffer

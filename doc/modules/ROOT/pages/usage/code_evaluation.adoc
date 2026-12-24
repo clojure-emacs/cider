@@ -527,6 +527,10 @@ in (and when cider-nrepl isn't present).  Choose where it's shown with
 (setq cider-ns-load-state-display nil)
 ----
 
+The commands that run tests and `cider-run` can load the stale buffers for you
+before they run anything. See `cider-load-stale-buffers`, which is off by
+default, and xref:testing/running_tests.adoc#_loading_what_youve_edited_before_a_run[its section in the testing docs].
+
 `cider-ns-refresh-load-state` re-checks the current buffer on demand.
 
 === Auto-Save Clojure Buffers on Load

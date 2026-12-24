@@ -40,6 +40,14 @@
             :to-equal "a.two-three.b")))
 
 (describe "cider-run"
+  (it "has the buffers edited since they were loaded loaded first"
+    (spy-on 'cider-ns-state-load-stale-buffers)
+    (spy-on 'cider-nrepl-sync-request
+            :and-return-value (nrepl-dict "vars" '("some.ns/-main")))
+    (spy-on 'cider-interactive-eval)
+    (cider-run)
+    (expect 'cider-ns-state-load-stale-buffers :to-have-been-called-with 'run))
+
   (it "completes the function to run, with -main as the default"
     (spy-on 'cider--read-symbol :and-return-value "start")
     (spy-on 'cider-nrepl-sync-request

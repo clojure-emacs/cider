@@ -190,6 +190,118 @@ Intended for `cider-file-loaded-hook'."
                 cider-ns-state--loaded-tick (buffer-chars-modified-tick))
     (cider-ns-state--update-fringe)))
 
+;;; Reloading what has been edited
+
+(defcustom cider-load-stale-buffers nil
+  "Whether to reload the buffers edited since they were loaded before running code.
+Commands like `cider-test-run-test' and `cider-run' run what's loaded in
+the REPL, so a buffer that's been edited and not loaded again makes them
+run something else than what's on the screen.
+
+If nil, the commands run what's loaded.
+If `prompt', they ask whether to load the stale buffers first.
+If t, they load them without asking.
+A list limits that to some of the commands, and doesn't ask either:
+`test' stands for the commands that run tests and `run' for `cider-run'.
+
+A buffer is stale when it has been loaded as a whole, with
+`cider-load-buffer' or one of the commands that reload namespaces, and
+edited since.  Evaluating the form that changed doesn't make it fresh
+again, as CIDER can't know that nothing else changed.  A buffer that was
+never loaded is left alone."
+  :type '(choice (const :tag "Never" nil)
+                 (const :tag "Ask" prompt)
+                 (const :tag "Always" t)
+                 (set :tag "For some commands"
+                      (const :tag "The ones that run tests" test)
+                      (const :tag "`cider-run'" run)))
+  :group 'cider
+  :package-version '(cider . "2.1.0"))
+
+(defconst cider-ns-state--load-timeout 30
+  "How many seconds to wait for a stale buffer to load.")
+
+(defvar cider-ns-state-loading-stale-buffers nil
+  "Non-nil while `cider-ns-state-load-stale-buffers' loads buffers.
+For the functions of `cider-file-loaded-hook' that have no business
+running then, like the one that runs the tests after a load.")
+
+(defun cider-ns-state-stale-buffers ()
+  "Return the buffers of the current session edited since they were loaded.
+Those of test namespaces come last, as they're the ones that depend on
+the others."
+  (when-let* ((repls (cider-repls)))
+    (let ((stale (seq-filter
+                  (lambda (buffer)
+                    (with-current-buffer buffer
+                      (and buffer-file-name
+                           (eq (cider-ns-load-state) 'out-of-sync)
+                           (memq (cider-current-repl) repls))))
+                  (buffer-list))))
+      (append (seq-remove #'cider-ns-state--test-buffer-p stale)
+              (seq-filter #'cider-ns-state--test-buffer-p stale)))))
+
+(defun cider-ns-state--test-buffer-p (buffer)
+  "Return non-nil when BUFFER's namespace looks like one of tests."
+  (with-current-buffer buffer
+    (when-let* ((ns (cider-current-ns 'no-default 'no-repl-check)))
+      (string-match-p "-test\\'" ns))))
+
+(defun cider-ns-state--load-buffer (buffer)
+  "Load BUFFER and wait until it's loaded.
+Signal a `user-error' that names BUFFER when it can't be loaded, fails to
+load or takes too long."
+  (let* ((name (buffer-name buffer))
+         ;; `cider-load-buffer' finds the REPLs from where it's called,
+         ;; not from BUFFER's directory, and so does this.
+         (dir default-directory)
+         (expected (with-current-buffer buffer
+                     (let ((default-directory dir))
+                       (length (cider-map-repls :auto #'identity)))))
+         (done 0)
+         (failed nil)
+         (handler (with-current-buffer buffer
+                    (cider-load-file-handler
+                     buffer (lambda (_) (setq done (1+ done))))))
+         (deadline (time-add nil cider-ns-state--load-timeout)))
+    (when (zerop expected)
+      (user-error "No REPL to load %s in, so nothing was run" name))
+    (condition-case err
+        (cider-load-buffer buffer
+                           (lambda (response)
+                             (when (member "eval-error" (nrepl-dict-get response "status"))
+                               (setq failed t))
+                             (funcall handler response)))
+      ;; unbalanced parens, say, in a buffer that may not even be on screen
+      (user-error
+       (user-error "Can't load %s, so nothing was run: %s" name (error-message-string err))))
+    (while (and (< done expected)
+                (time-less-p nil deadline))
+      (accept-process-output nil 0.01))
+    (cond
+     ((< done expected)
+      (user-error "%s is still loading after %s seconds, so nothing was run"
+                  name cider-ns-state--load-timeout))
+     ((or failed
+          (eq (with-current-buffer buffer (cider-ns-load-state)) 'out-of-sync))
+      (user-error "Loading %s failed, so nothing was run" name)))))
+
+(defun cider-ns-state-load-stale-buffers (family)
+  "Load the stale buffers of the session before a command of FAMILY runs.
+FAMILY is `test' or `run'.  Does what `cider-load-stale-buffers' says,
+and nothing when there are no stale buffers.  Signals a `user-error' when
+one of them fails to load, so that the command doesn't go on to run the
+code that was loaded before."
+  (when-let* ((buffers (and (pcase cider-load-stale-buffers
+                              ((or 't 'prompt) t)
+                              ((and (pred listp) families) (memq family families)))
+                            (cider-ns-state-stale-buffers))))
+    (when (or (not (eq cider-load-stale-buffers 'prompt))
+              (y-or-n-p (format "Load %s, edited since last loaded? "
+                                (mapconcat #'buffer-name buffers ", "))))
+      (let ((cider-ns-state-loading-stale-buffers t))
+        (mapc #'cider-ns-state--load-buffer buffers)))))
+
 (defun cider-ns-state-setup ()
   "Enable namespace load-state tracking in the current buffer.
 Registers a buffer-local focus hook so the state is checked when you switch
