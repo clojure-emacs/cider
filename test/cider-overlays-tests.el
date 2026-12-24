@@ -233,7 +233,7 @@ being set that way"
 
 (describe "cider--eval-result-display"
   (it "passes the canonical values through unchanged"
-    (dolist (mode '(overlay echo both errors-only))
+    (dolist (mode '(overlay echo both errors-only none))
       (let ((cider-eval-result-display mode))
         (expect (cider--eval-result-display) :to-be mode))))
   (it "maps the legacy t/nil values to overlay/echo"
@@ -241,6 +241,26 @@ being set that way"
       (expect (cider--eval-result-display) :to-be 'overlay))
     (let ((cider-eval-result-display nil))
       (expect (cider--eval-result-display) :to-be 'echo))))
+
+(describe "cider--display-interactive-eval-result"
+  (describe "when results are to be shown nowhere"
+    (before-each
+      (spy-on 'message)
+      (spy-on 'cider--make-result-overlay))
+
+    (it "shows a value neither in an overlay nor in the echo area"
+      (with-temp-buffer
+        (let ((cider-eval-result-display 'none))
+          (cider--display-interactive-eval-result "42" 'value (point))
+          (expect 'message :not :to-have-been-called)
+          (expect 'cider--make-result-overlay :not :to-have-been-called))))
+
+    (it "still reports an error in the echo area"
+      (with-temp-buffer
+        (let ((cider-eval-result-display 'none))
+          (cider--display-interactive-eval-result "boom" 'error (point))
+          (expect 'message :to-have-been-called)
+          (expect 'cider--make-result-overlay :not :to-have-been-called))))))
 
 (describe "renamed eval-result options (back-compat aliases)"
   (it "routes the obsolete display/font-lock/fringe vars to their replacements"

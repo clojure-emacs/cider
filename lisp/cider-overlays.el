@@ -81,6 +81,8 @@ If `echo', show it in the echo area.
 If `both' (the default), show it in both places.
 If `errors-only', use an overlay only for error results and the echo area for
 everything else.
+If `none', show the result nowhere, which suits someone who reads results
+elsewhere, in the inspector, say.  An error still goes to the echo area.
 
 For backward compatibility the legacy values t (overlay) and nil (echo) are
 still accepted.
@@ -90,9 +92,10 @@ see `cider-debug-use-overlays'."
   :type '(choice (const :tag "Overlay" overlay)
                  (const :tag "Echo area" echo)
                  (const :tag "Both" both)
-                 (const :tag "Overlay for errors only" errors-only))
+                 (const :tag "Overlay for errors only" errors-only)
+                 (const :tag "Nowhere" none))
   :group 'cider
-  :package-version '(cider . "2.0.0"))
+  :package-version '(cider . "2.1.0"))
 
 (defcustom cider-eval-result-position 'at-eol
   "Where to place result overlays for inline evaluation and the debugger.
@@ -418,33 +421,35 @@ Note that, while POINT can be a number, it's preferable to be a marker, as
 that will better handle some corner cases where the original buffer is not
 focused."
   (cl-assert (symbolp value-type)) ;; We assert because for avoiding confusion with the optional args.
-  (let* ((value (string-trim-right value))
-         (font-value (if cider-eval-result-font-lock
-                         (cider-font-lock-as-clojure value)
-                       value))
-         (display-mode (cider--eval-result-display))
-         (used-overlay (when (and point
-                                  (if (equal 'error value-type)
-                                      (memq display-mode '(overlay both errors-only))
-                                    (memq display-mode '(overlay both))))
-                         (cider--make-result-overlay font-value
-                           :where point
-                           :duration cider-eval-result-duration
-                           :prepend-face (or overlay-face 'cider-result-overlay-face))))
-         (msg (format "%s%s" cider-eval-result-prefix font-value))
-         (max-msg-length (* (floor (* (frame-height) max-mini-window-height))
-                            (frame-width)))
-         (msg (if (> (string-width msg) max-msg-length)
-                  (format "%s..." (substring msg 0 (- max-msg-length 3)))
-                msg)))
-    (message
-     "%s"
-     (propertize msg
-                 ;; The following hides the message from the echo-area, but
-                 ;; displays it in the Messages buffer. We only hide the message
-                 ;; if the user wants to AND if the overlay succeeded.
-                 'invisible (and used-overlay
-                                 (not (eq display-mode 'both)))))))
+  (unless (and (eq (cider--eval-result-display) 'none)
+               (not (eq value-type 'error)))
+    (let* ((value (string-trim-right value))
+           (font-value (if cider-eval-result-font-lock
+                           (cider-font-lock-as-clojure value)
+                         value))
+           (display-mode (cider--eval-result-display))
+           (used-overlay (when (and point
+                                    (if (equal 'error value-type)
+                                        (memq display-mode '(overlay both errors-only))
+                                      (memq display-mode '(overlay both))))
+                           (cider--make-result-overlay font-value
+                             :where point
+                             :duration cider-eval-result-duration
+                             :prepend-face (or overlay-face 'cider-result-overlay-face))))
+           (msg (format "%s%s" cider-eval-result-prefix font-value))
+           (max-msg-length (* (floor (* (frame-height) max-mini-window-height))
+                              (frame-width)))
+           (msg (if (> (string-width msg) max-msg-length)
+                    (format "%s..." (substring msg 0 (- max-msg-length 3)))
+                  msg)))
+      (message
+       "%s"
+       (propertize msg
+                   ;; The following hides the message from the echo-area, but
+                   ;; displays it in the Messages buffer. We only hide the message
+                   ;; if the user wants to AND if the overlay succeeded.
+                   'invisible (and used-overlay
+                                   (not (eq display-mode 'both))))))))
 
 
 ;;; Fragile buttons
