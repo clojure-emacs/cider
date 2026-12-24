@@ -31,12 +31,20 @@ documentation sources (e.g. `clojure-lsp`) compose cleanly with it.
 
 === Displaying ElDoc for the Symbol at Point
 
-Typically you'd see the eldoc for the containing function/macro/special form (with
-respect to your cursor's position).
+ElDoc normally describes the function, macro or special form you're calling,
+that is, the first symbol of the form around the cursor, and highlights the
+argument the cursor is on.
 
-CIDER also would show the eldoc for the symbol at point. So in `+(map inc ...)+`
-when the cursor is over `inc` its eldoc would be displayed. You can turn off this
-behavior by:
+CIDER goes a step further by default: when the symbol under the cursor has
+eldoc of its own, that's what you get. So in `+(map inc coll)+` you'd see the
+argument list of `map` with the cursor on `coll`, and the argument list of
+`inc` with the cursor on `inc`. A symbol with nothing to show (a local, a
+keyword, a number) gets the eldoc of the form around it, as usual.
+
+That's handy when you pass functions around a lot, but it also means you lose
+sight of the arguments of the outer call while the cursor is on such a symbol.
+If you'd rather always see the form you're in, as you would in Emacs Lisp
+buffers, turn the behavior off:
 
 [source,lisp]
 ----
