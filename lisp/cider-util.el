@@ -434,6 +434,7 @@ Can only error if SKIP is non-nil."
         (forward-sexp 2)
         (cider-sexp-at-point))
     (error nil)))
+(make-obsolete 'cider-second-sexp-in-list nil "2.1.0")
 
 
 ;;; Plists

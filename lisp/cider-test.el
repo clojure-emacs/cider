@@ -861,6 +861,7 @@ Or nil if not found."
   (when-let* ((info (cider-var-info (concat ns "/" var) nil cider-info-location-keys))
               (file (nrepl-dict-get info "file")))
     (cider-find-file file)))
+(make-obsolete 'cider-find-var-file nil "2.1.0")
 
 (defun cider-test--var-passed-p (tests)
   "Return non-nil when every assertion in TESTS has passed."
