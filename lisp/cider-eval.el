@@ -825,6 +825,26 @@ window."
           ;; cache at the end, in case of errors
           (cider-repl--cache-ns-form cur-ns-form connection))))))
 
+(defun cider--ensure-repl-to-eval-in ()
+  "Signal a `user-error' when the session has no REPL for the current buffer.
+`cider-map-repls' with `:auto' maps over nothing then, so an evaluation
+would be dropped without a word.  That happens in a ClojureScript buffer
+of a session with a Clojure REPL only, and with a ClojureScript REPL that
+CIDER still waits to hear from that it has become one.  Such a REPL is
+asked for its state again, in case the answer got lost, so that the next
+attempt may find it ready."
+  (unless (cider-map-repls :auto #'identity)
+    (if-let* ((pending (seq-filter (lambda (repl)
+                                     (and (buffer-live-p repl)
+                                          (cider-cljs-pending-p repl)))
+                                   (cdr (sesman-current-session 'CIDER)))))
+        (progn
+          (dolist (repl pending)
+            (when (cider-nrepl-op-supported-p "cider/get-state" repl)
+              (cider-nrepl-send-unhandled-request '("op" "cider/get-state") repl)))
+          (user-error "The ClojureScript REPL isn't ready yet, try again in a moment"))
+      (cider--no-repls-user-error (cider-repl-type-for-buffer)))))
+
 (defvar-local cider-interactive-eval-override nil
   "Function to call instead of `cider-interactive-eval'.")
 
@@ -893,6 +913,7 @@ arguments and only proceed with evaluation if it returns nil."
       ;; command fail silently with no connection at all, so guard the
       ;; dispatch with an explicit connection check.
       (cider-ensure-session)
+      (cider--ensure-repl-to-eval-in)
       ;; Mark the form with a spinner overlay while the evaluation is pending,
       ;; and suppress the mode-line spinner so it doesn't spin in two places.
       (let* ((pending (when (cider--eval-pending-overlay-p callback end)
