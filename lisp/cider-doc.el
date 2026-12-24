@@ -302,6 +302,13 @@ ClojureDocs-examples machinery and rewritten as examples are toggled.")
 Nil until the examples have been fetched once; afterwards it holds the
 result dict (possibly empty), so toggling visibility never re-fetches.")
 
+(defvar-local cider-docview--clojuredocs-symbol nil
+  "The doc buffer's symbol as ClojureDocs is asked for it.
+That's the var's qualified name where there is one.  `cider-docview-symbol'
+is the symbol as the user wrote it, and an alias in it (`str/split') means
+nothing in the var's own namespace, which is the namespace of the doc
+buffer.")
+
 (defvar-local cider-docview--clojuredocs-shown nil
   "Whether the ClojureDocs examples are currently expanded in the doc buffer.")
 
@@ -380,7 +387,7 @@ opposite of what that option dictates."
   "Return the clojuredocs documentation for `cider-docview-symbol'."
   (interactive)
   (if cider-buffer-ns
-      (cider-clojuredocs-lookup cider-docview-symbol)
+      (cider-clojuredocs-lookup cider-docview--clojuredocs-symbol)
     (error "%s cannot be looked up on ClojureDocs" cider-docview-symbol)))
 
 (declare-function cider-clojuredocs-web-lookup "cider-clojuredocs")
@@ -389,7 +396,7 @@ opposite of what that option dictates."
   "Open the clojuredocs documentation for `cider-docview-symbol' in a web browser."
   (interactive)
   (if cider-buffer-ns
-      (cider-clojuredocs-web-lookup cider-docview-symbol)
+      (cider-clojuredocs-web-lookup cider-docview--clojuredocs-symbol)
     (error "%s cannot be looked up on ClojureDocs" cider-docview-symbol)))
 
 (declare-function cider-clojuredocs--lookup-async "cider-clojuredocs")
@@ -454,7 +461,7 @@ Cache the result so subsequent toggles don't re-fetch."
                               'font-lock-face 'font-lock-comment-face)
                   "\n"))))
     (cider-clojuredocs--lookup-async
-     (cider-current-ns) symbol
+     (cider-current-ns) cider-docview--clojuredocs-symbol
      (lambda (dict)
        (when (buffer-live-p buffer)
          (with-current-buffer buffer
@@ -868,6 +875,9 @@ favoring a COMPACT format if specified, FOR-TOOLTIP if specified."
 
       (cider-set-buffer-ns ns)
       (setq-local cider-docview-symbol symbol)
+      (setq-local cider-docview--clojuredocs-symbol
+                  (let ((name (nrepl-dict-get info "name")))
+                    (if (and ns name) (concat ns "/" name) symbol)))
       (setq-local cider-docview-javadoc-url javadoc)
       (setq-local cider-docview-file file)
       (setq-local cider-docview-line line)

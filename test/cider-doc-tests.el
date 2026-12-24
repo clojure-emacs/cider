@@ -131,6 +131,22 @@
        :compact)
       (expect (buffer-string) :not :to-match "protocol\\|public"))))
 
+(describe "cider-docview-render"
+  (it "asks ClojureDocs for the var's qualified name, not for the alias the user wrote"
+    (with-temp-buffer
+      (cider-docview-render
+       (current-buffer) "str/split"
+       (nrepl-dict "ns" "clojure.string" "name" "split" "arglists-str" "[s re]"))
+      (expect cider-docview-symbol :to-equal "str/split")
+      (expect cider-docview--clojuredocs-symbol :to-equal "clojure.string/split")))
+
+  (it "asks ClojureDocs for the symbol as written when it has no namespace"
+    (with-temp-buffer
+      (cider-docview-render
+       (current-buffer) "if"
+       (nrepl-dict "name" "if" "special-form" "true" "forms-str" "(if test then else?)"))
+      (expect cider-docview--clojuredocs-symbol :to-equal "if"))))
+
 (describe "cider-docview--insert-clojuredocs-examples"
   (it "inserts the examples capped at `cider-doc-clojuredocs-max-examples'"
     (with-temp-buffer
