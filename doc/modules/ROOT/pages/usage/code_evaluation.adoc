@@ -336,6 +336,13 @@ completes, and read loops terminate. This is distinct from pressing kbd:[RET]
 on an empty line, which sends an empty line (so `read-line` returns `""` and the
 program keeps reading).
 
+| kbd:[C-c C-f]
+| Send the contents of a file. With a prefix argument, send end-of-input after
+them.
+
+| kbd:[C-c C-e]
+| Write the input in a buffer of its own (see below).
+
 | kbd:[C-c C-c]
 | Cancel: interrupt the blocked evaluation altogether.
 |===
@@ -358,6 +365,31 @@ With text typed on the line, kbd:[C-c C-d] sends that text without a newline
 and then the end of the input, the way kbd:[C-d] does in a terminal. Code that
 reads lines until the end takes it as the last line, and needs one more
 kbd:[C-c C-d] to stop.
+
+=== Longer input
+
+Input that runs over several lines is easier to give from a file or to write
+in a buffer than to type line by line.
+
+kbd:[C-c C-f] asks for a file and sends all of it at once. Use
+kbd:[C-u C-c C-f] when the file is the whole input, so that code reading until
+the end of the stream finishes.
+
+kbd:[C-c C-e] pops up the `+*cider-stdin*+` buffer. Write the input there and
+press kbd:[C-c C-c] to send it (kbd:[C-u C-c C-c] to send end-of-input after
+it), or kbd:[C-c C-k] to give up. The buffer keeps the text it sent, so the
+next time you can change it and send it again.
+
+In both cases a newline is added to text that doesn't end in one, so that the
+last line is read as well. Neither is echoed in the REPL buffer.
+
+NOTE: kbd:[C-c C-e] isn't available at the minibuffer prompt of an evaluation
+that a command is waiting for.
+
+The lines you type at the minibuffer prompt have a history of their own
+(kbd:[M-p] and kbd:[M-n]), `cider-stdin-history`. If you use `savehist-mode`
+and your code asks for passwords this way, add it to
+`savehist-ignored-variables`.
 
 === Choosing where to type the input
 

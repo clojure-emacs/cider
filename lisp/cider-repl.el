@@ -1601,6 +1601,8 @@ If NEWLINE is true then add a newline at the end of the input."
     (define-key map (kbd "RET") #'cider-repl-stdin-send-line)
     (define-key map (kbd "C-<return>") #'cider-repl-stdin-send-line)
     (define-key map (kbd "C-c C-d") #'cider-repl-stdin-send-eof)
+    (define-key map (kbd "C-c C-f") #'cider-repl-stdin-send-file)
+    (define-key map (kbd "C-c C-e") #'cider-repl-stdin-edit)
     map)
   "Keymap of `cider-repl-stdin-mode'.")
 
@@ -1712,13 +1714,28 @@ makes `read-line' return nil and lets `(slurp *in*)' finish."
   (interactive)
   (if (cider-repl--stdin-reading-p)
       (progn
-        (unless (string-empty-p (cider-repl--current-input))
-          (nrepl-request:stdin (cider-repl--stdin-commit-input)
-                               (cider-stdin-handler)
-                               (current-buffer)))
-        ;; An empty string is what nREPL turns into EOF.
-        (nrepl-request:stdin "" (cider-stdin-handler) (current-buffer)))
+        (cider-stdin-send (current-buffer)
+                          (if (string-empty-p (cider-repl--current-input))
+                              ""
+                            (cider-repl--stdin-commit-input))
+                          t))
     (call-interactively #'cider-doc-menu)))
+
+(defun cider-repl-stdin-send-file (&optional eof)
+  "Send the contents of a file to the evaluation that reads input.
+With the prefix argument EOF the end of the input follows them."
+  (interactive "P")
+  (unless (cider-repl--stdin-reading-p)
+    (user-error "No evaluation is reading its input here"))
+  (cider-stdin-send-file (current-buffer) eof cider-repl--stdin-request-id))
+
+(defun cider-repl-stdin-edit ()
+  "Write the input of the evaluation that reads it in a buffer of its own.
+See `cider-stdin-edit'."
+  (interactive)
+  (unless (cider-repl--stdin-reading-p)
+    (user-error "No evaluation is reading its input here"))
+  (cider-stdin-edit (current-buffer) cider-repl--stdin-request-id))
 
 (defun cider-repl-return (&optional end-of-input)
   "Evaluate the current input string, or insert a newline.
