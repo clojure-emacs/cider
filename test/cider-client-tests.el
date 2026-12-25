@@ -702,7 +702,7 @@
   (it "uses a plain prompt with a single connection"
     (spy-on 'cider-repls :and-return-value (list 'repl-a))
     (expect (cider-need-input--prompt (generate-new-buffer " *repl*"))
-            :to-equal "Stdin (C-c C-d = EOF, C-c C-c = cancel): "))
+            :to-equal "Stdin (C-c C-d = EOF, C-c C-f = file, C-c C-e = buffer, C-c C-c = cancel): "))
 
   (it "names the REPL when the session has several connections"
     (let ((repl (generate-new-buffer " *cider-repl foo*")))
@@ -710,7 +710,7 @@
           (progn
             (spy-on 'cider-repls :and-return-value (list repl 'repl-b))
             (expect (cider-need-input--prompt repl)
-                    :to-equal (format "Stdin for %s (C-c C-d = EOF, C-c C-c = cancel): "
+                    :to-equal (format "Stdin for %s (C-c C-d = EOF, C-c C-f = file, C-c C-e = buffer, C-c C-c = cancel): "
                                       (buffer-name repl))))
         (kill-buffer repl)))))
 
@@ -734,9 +734,9 @@
     (expect 'cider-interrupt-repl :not :to-have-been-called))
 
   (it "sends EOF (an empty string) when end-of-input is requested"
-    ;; simulate C-c C-d: `cider-need-input-send-eof' sets the flag mid-read
+    ;; simulate C-c C-d: `cider-need-input-send-eof' sets the action mid-read
     (spy-on 'read-from-minibuffer :and-call-fake
-            (lambda (&rest _) (setq cider-need-input--eof t) ""))
+            (lambda (&rest _) (setq cider-need-input--action 'eof) ""))
     (with-temp-buffer
       (cider-need-input (current-buffer)))
     ;; an empty string, not "\n" - that is what nREPL turns into EOF
@@ -748,7 +748,240 @@
     (with-temp-buffer
       (cider-need-input (current-buffer)))
     (expect 'cider-interrupt-repl :to-have-been-called-with repl)
-    (expect 'nrepl-request:stdin :not :to-have-been-called)))
+    (expect 'nrepl-request:stdin :not :to-have-been-called))
+
+  (it "keeps a history of its own"
+    (spy-on 'read-from-minibuffer :and-return-value "hello")
+    (with-temp-buffer
+      (cider-need-input (current-buffer)))
+    (expect (nth 4 (spy-calls-args-for 'read-from-minibuffer 0))
+            :to-be 'cider-stdin-history))
+
+  (it "sends a file when one is asked for, and the end of the input with it"
+    (let ((file (make-temp-file "cider-stdin")))
+      (unwind-protect
+          (progn
+            (with-temp-file file (insert "one\ntwo"))
+            (spy-on 'read-file-name :and-return-value file)
+            (spy-on 'message)
+            (spy-on 'read-from-minibuffer :and-call-fake
+                    (lambda (&rest _) (setq cider-need-input--action '(file . nil)) ""))
+            (with-temp-buffer
+              (cider-need-input (current-buffer)))
+            (expect (mapcar #'car (spy-calls-all-args 'nrepl-request:stdin))
+                    :to-equal '("one\ntwo\n"))
+            (spy-on 'read-from-minibuffer :and-call-fake
+                    (lambda (&rest _) (setq cider-need-input--action '(file . t)) ""))
+            (with-temp-buffer
+              (cider-need-input (current-buffer)))
+            (expect (mapcar #'car (spy-calls-all-args 'nrepl-request:stdin))
+                    :to-equal '("one\ntwo\n" "one\ntwo\n" "")))
+        (delete-file file))))
+
+  (it "opens the buffer to write the input in when asked to"
+    (spy-on 'cider-stdin-edit)
+    (spy-on 'read-from-minibuffer :and-call-fake
+            (lambda (&rest _) (setq cider-need-input--action 'edit) ""))
+    (with-temp-buffer
+      (cider-need-input (current-buffer) '(dict "id" "42")))
+    (expect 'cider-stdin-edit :to-have-been-called-with repl "42" t)
+    (expect 'nrepl-request:stdin :not :to-have-been-called))
+
+  (it "comes back to the prompt when the file prompt is quit"
+    (let ((actions (list '(file . nil) nil)))
+      (spy-on 'read-file-name :and-call-fake (lambda (&rest _) (signal 'quit nil)))
+      (spy-on 'read-from-minibuffer :and-call-fake
+              (lambda (&rest _) (setq cider-need-input--action (pop actions)) "line"))
+      (with-temp-buffer
+        (cider-need-input (current-buffer)))
+      (expect 'read-from-minibuffer :to-have-been-called-times 2)
+      (expect (mapcar #'car (spy-calls-all-args 'nrepl-request:stdin))
+              :to-equal '("line\n"))
+      (expect 'cider-interrupt-repl :not :to-have-been-called)))
+
+  (it "comes back to the prompt when a directory is picked for a file"
+    (let ((actions (list '(file . nil) nil)))
+      (spy-on 'read-file-name :and-return-value temporary-file-directory)
+      (spy-on 'message)
+      (spy-on 'sit-for)
+      (spy-on 'read-from-minibuffer :and-call-fake
+              (lambda (&rest _) (setq cider-need-input--action (pop actions)) "line"))
+      (with-temp-buffer
+        (cider-need-input (current-buffer)))
+      (expect 'read-from-minibuffer :to-have-been-called-times 2)
+      (expect (mapcar #'car (spy-calls-all-args 'nrepl-request:stdin))
+              :to-equal '("line\n"))))
+
+  (it "has the keys for a file and for the buffer in its prompt"
+    (let (map)
+      (spy-on 'read-from-minibuffer :and-call-fake
+              (lambda (_prompt _initial keymap &rest _) (setq map keymap) ""))
+      (with-temp-buffer
+        (cider-need-input (current-buffer)))
+      (expect (lookup-key map (kbd "C-c C-f")) :to-be 'cider-need-input-send-file)
+      (expect (lookup-key map (kbd "C-c C-e")) :to-be 'cider-need-input-edit)
+      (expect (lookup-key map (kbd "C-c C-d")) :to-be 'cider-need-input-send-eof))))
+
+(describe "cider-need-input-edit"
+  (it "refuses for an evaluation that a command waits on"
+    (spy-on 'exit-minibuffer)
+    (let ((nrepl-sync-request-needs-input t))
+      (expect (cider-need-input-edit) :to-throw 'user-error))
+    (expect 'exit-minibuffer :not :to-have-been-called)))
+
+(describe "cider-stdin-send-file"
+  :var (repl file)
+  (before-each
+    (setq repl (generate-new-buffer " *repl-file*")
+          file (make-temp-file "cider-stdin"))
+    (with-current-buffer repl
+      (setq nrepl-pending-requests (make-hash-table :test 'equal))
+      (puthash "42" #'ignore nrepl-pending-requests))
+    (spy-on 'read-file-name :and-return-value file)
+    (spy-on 'message)
+    (spy-on 'nrepl-request:stdin)
+    (spy-on 'cider-stdin-handler :and-return-value #'ignore))
+  (after-each
+    (kill-buffer repl)
+    (delete-file file))
+
+  (it "doesn't send to an evaluation that's done by the time the file is picked"
+    (with-temp-file file (insert "one\n"))
+    (expect (cider-stdin-send-file repl nil "41") :to-throw 'user-error)
+    (expect 'nrepl-request:stdin :not :to-have-been-called)
+    (cider-stdin-send-file repl nil "42")
+    (expect 'nrepl-request:stdin :to-have-been-called-times 1))
+
+  (it "doesn't take an empty file for input, unless it's the whole input"
+    (expect (cider-stdin-send-file repl nil "42") :to-throw 'user-error)
+    (expect 'nrepl-request:stdin :not :to-have-been-called)
+    (cider-stdin-send-file repl t "42")
+    (expect (mapcar #'car (spy-calls-all-args 'nrepl-request:stdin))
+            :to-equal '(""))))
+
+(describe "the commands of the stdin prompt"
+  (before-each
+    (spy-on 'exit-minibuffer))
+
+  (it "leave it to send a file, with the end of the input or without"
+    (let ((cider-need-input--action nil))
+      (cider-need-input-send-file)
+      (expect cider-need-input--action :to-equal '(file . nil))
+      (cider-need-input-send-file '(4))
+      (expect cider-need-input--action :to-equal '(file . (4)))
+      (expect 'exit-minibuffer :to-have-been-called-times 2)))
+
+  (it "leave it to write the input in a buffer"
+    (let ((cider-need-input--action nil))
+      (cider-need-input-edit)
+      (expect cider-need-input--action :to-be 'edit)
+      (expect 'exit-minibuffer :to-have-been-called))))
+
+(describe "cider-stdin-send"
+  (before-each
+    (spy-on 'nrepl-request:stdin)
+    (spy-on 'cider-stdin-handler :and-return-value #'ignore))
+
+  (it "doesn't send an empty text, which would end the input"
+    (cider-stdin-send 'repl "")
+    (expect 'nrepl-request:stdin :not :to-have-been-called))
+
+  (it "ends the input after the text when asked to"
+    (cider-stdin-send 'repl "abc" t)
+    (expect (mapcar #'car (spy-calls-all-args 'nrepl-request:stdin))
+            :to-equal '("abc" ""))))
+
+(describe "the buffer to write the input of an evaluation in"
+  :var (repl)
+  (before-each
+    (setq repl (generate-new-buffer " *repl-edit*"))
+    (with-current-buffer repl
+      (setq nrepl-pending-requests (make-hash-table :test 'equal))
+      (puthash "42" #'ignore nrepl-pending-requests))
+    (spy-on 'nrepl-request:stdin)
+    (spy-on 'nrepl-request:interrupt)
+    (spy-on 'cider-stdin-handler :and-return-value #'ignore)
+    (spy-on 'cider-interrupt-handler :and-return-value #'ignore))
+  (after-each
+    (kill-buffer repl)
+    (when (get-buffer "*cider-stdin*")
+      (kill-buffer "*cider-stdin*")))
+
+  (it "sends its text with a final newline"
+    (save-window-excursion
+      (cider-stdin-edit repl)
+      (insert "one\ntwo")
+      (cider-stdin-edit-send))
+    (expect (spy-calls-all-args 'nrepl-request:stdin)
+            :to-equal `(("one\ntwo\n" ignore ,repl))))
+
+  (it "ends the input after its text when asked to"
+    (save-window-excursion
+      (cider-stdin-edit repl)
+      (insert "one\ntwo")
+      (cider-stdin-edit-send t))
+    (expect (mapcar #'car (spy-calls-all-args 'nrepl-request:stdin))
+            :to-equal '("one\ntwo\n" "")))
+
+  (it "keeps the text for the next time"
+    (save-window-excursion
+      (cider-stdin-edit repl)
+      (insert "one")
+      (cider-stdin-edit-send)
+      (cider-stdin-edit repl)
+      (expect (buffer-string) :to-equal "one")))
+
+  (it "doesn't send to an evaluation that's done"
+    (save-window-excursion
+      (cider-stdin-edit repl "41")
+      (insert "one")
+      (expect (cider-stdin-edit-send) :to-throw 'user-error))
+    (expect 'nrepl-request:stdin :not :to-have-been-called))
+
+  (it "doesn't take an empty text for sent"
+    (save-window-excursion
+      (cider-stdin-edit repl "42" t)
+      (expect (cider-stdin-edit-send) :to-throw 'user-error)
+      (expect cider-stdin-edit--interrupt-on-cancel :to-be t))
+    (expect 'nrepl-request:stdin :not :to-have-been-called))
+
+  (it "interrupts the evaluation it was for when taken over for another"
+    (with-current-buffer repl
+      (puthash "43" #'ignore nrepl-pending-requests))
+    (save-window-excursion
+      (cider-stdin-edit repl "42" t)
+      (cider-stdin-edit repl "43" t)
+      (expect 'nrepl-request:interrupt :to-have-been-called-with "42" #'ignore repl)
+      (expect 'nrepl-request:interrupt :to-have-been-called-times 1)
+      ;; asking again for the same evaluation changes nothing
+      (cider-stdin-edit repl "43" t)
+      (expect 'nrepl-request:interrupt :to-have-been-called-times 1)))
+
+  (it "keeps what it's for when the major mode changes"
+    (save-window-excursion
+      (cider-stdin-edit repl "42" t)
+      (fundamental-mode)
+      (expect cider-stdin-edit--repl :to-be repl)
+      (expect cider-stdin-edit--request-id :to-equal "42")))
+
+  (it "interrupts an evaluation with nowhere else to read from when killed"
+    (save-window-excursion
+      (cider-stdin-edit repl "42" t)
+      (kill-buffer))
+    (expect 'nrepl-request:interrupt :to-have-been-called-with "42" #'ignore repl))
+
+  (it "interrupts an evaluation with nowhere else to read from on cancel"
+    (save-window-excursion
+      (cider-stdin-edit repl "42" t)
+      (cider-stdin-edit-cancel))
+    (expect 'nrepl-request:interrupt :to-have-been-called-with "42" #'ignore repl)
+    (expect 'nrepl-request:stdin :not :to-have-been-called))
+
+  (it "leaves the evaluation of a REPL alone on cancel"
+    (save-window-excursion
+      (cider-stdin-edit repl "42")
+      (cider-stdin-edit-cancel))
+    (expect 'nrepl-request:interrupt :not :to-have-been-called)))
 
 (describe "cider--connection-for-session"
   (it "finds the connection buffer whose session matches"
@@ -777,6 +1010,23 @@
     (spy-on 'cider-interrupt-handler :and-return-value #'ignore))
   (after-each
     (when (buffer-live-p conn) (kill-buffer conn)))
+
+  (it "doesn't prompt again for an evaluation that ended at the file prompt"
+    (with-current-buffer conn
+      (setq nrepl-pending-requests (make-hash-table :test 'equal))
+      (puthash "42" #'ignore nrepl-pending-requests))
+    (spy-on 'message)
+    (spy-on 'sit-for)
+    (spy-on 'read-file-name :and-call-fake
+            (lambda (&rest _)
+              (remhash "42" (buffer-local-value 'nrepl-pending-requests conn))
+              temporary-file-directory))
+    (spy-on 'read-from-minibuffer :and-call-fake
+            (lambda (&rest _) (setq cider-need-input--action '(file . nil)) ""))
+    (with-temp-buffer
+      (cider-need-input (current-buffer) '(dict "session" "s1" "id" "42")))
+    (expect 'read-from-minibuffer :to-have-been-called-times 1)
+    (expect 'nrepl-request:stdin :not :to-have-been-called))
 
   (it "sends stdin to the connection named by the response session"
     (spy-on 'read-from-minibuffer :and-return-value "hi")
@@ -847,11 +1097,12 @@
     (expect 'read-from-minibuffer :to-have-been-called)))
 
 (describe "cider-need-input-send-eof"
-  (it "sets the EOF flag"
-    (let ((cider-need-input--eof nil))
-      ;; `exit-minibuffer' errors outside a minibuffer; the flag is set first
-      (ignore-errors (cider-need-input-send-eof))
-      (expect cider-need-input--eof :to-be t))))
+  (it "leaves the prompt to end the input"
+    (spy-on 'exit-minibuffer)
+    (let ((cider-need-input--action nil))
+      (cider-need-input-send-eof)
+      (expect cider-need-input--action :to-be 'eof))
+    (expect 'exit-minibuffer :to-have-been-called)))
 
 (describe "eval fallbacks"
   :var (repl)

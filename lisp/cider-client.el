@@ -1382,14 +1382,25 @@ side effects; only the global handlers fire (need-input, eval-error, ...)."
   "Return the stdin minibuffer prompt for REPL.
 When the session has more than one connection, name REPL so it's clear which
 evaluation is waiting for input."
-  (if (and (bufferp repl) (cdr (cider-repls)))
-      (format "Stdin for %s (C-c C-d = EOF, C-c C-c = cancel): " (buffer-name repl))
-    "Stdin (C-c C-d = EOF, C-c C-c = cancel): "))
+  (let ((keys "C-c C-d = EOF, C-c C-f = file, C-c C-e = buffer, C-c C-c = cancel"))
+    (if (and (bufferp repl) (cdr (cider-repls)))
+        (format "Stdin for %s (%s): " (buffer-name repl) keys)
+      (format "Stdin (%s): " keys))))
 
-(defvar cider-need-input--eof nil
-  "Set by `cider-need-input-send-eof' while a stdin prompt is open.
-`cider-need-input' binds it and checks it after the read to decide whether to
-send end-of-input rather than a line.")
+(defvar cider-stdin-history nil
+  "History of the lines typed at the stdin minibuffer prompt.")
+
+(defvar cider-need-input--action nil
+  "What to do in place of sending the line typed at the stdin prompt.
+The commands of the prompt set it before they exit the minibuffer:
+`eof' ends the input, `edit' opens the buffer to write the input in, and
+\(file . EOF) asks for a file to send, followed by the end of the input
+when EOF is non-nil.  `cider-need-input--at-minibuffer' binds it.")
+
+(defun cider-need-input--exit (action)
+  "Leave the stdin prompt to do ACTION, see `cider-need-input--action'."
+  (setq cider-need-input--action action)
+  (exit-minibuffer))
 
 (defun cider-need-input-send-eof ()
   "End the current stdin read by sending end-of-input to the evaluation.
@@ -1398,8 +1409,171 @@ string CIDER sends is what nREPL turns into EOF, so `read-line' returns nil,
 `slurp' completes, and read loops terminate - which pressing \\`RET' (an empty
 line) does not do."
   (interactive)
-  (setq cider-need-input--eof t)
-  (exit-minibuffer))
+  (cider-need-input--exit 'eof))
+
+(defun cider-need-input-send-file (&optional eof)
+  "Leave the stdin prompt to send the contents of a file to the evaluation.
+With the prefix argument EOF the end of the input follows them."
+  (interactive "P")
+  (cider-need-input--exit (cons 'file eof)))
+
+(defun cider-need-input-edit ()
+  "Leave the stdin prompt to write the input in a buffer of its own.
+See `cider-stdin-edit'."
+  (interactive)
+  (when nrepl-sync-request-needs-input
+    (user-error "A command is waiting for this evaluation, so its input can't be written in a buffer"))
+  (cider-need-input--exit 'edit))
+
+(defun cider-stdin-send (repl text &optional eof)
+  "Send TEXT to the standard input of the evaluations on REPL.
+Follow it with the end of the input when EOF is non-nil.  An empty TEXT
+isn't sent, as an empty string is what nREPL takes for the end of the input."
+  (unless (string-empty-p text)
+    (nrepl-request:stdin text (cider-stdin-handler) repl))
+  (when eof
+    (nrepl-request:stdin "" (cider-stdin-handler) repl)))
+
+(defun cider-stdin--whole-lines (text)
+  "Return TEXT with a newline at its end, if it's not empty.
+A last line without one isn't read by `read-line' until more input comes.
+The end of the input does end such a line, but then it isn't seen by the
+next read, which waits for input again."
+  (if (or (string-empty-p text) (string-suffix-p "\n" text))
+      text
+    (concat text "\n")))
+
+(defun cider-stdin--request-pending-p (repl id)
+  "Whether the request ID is still pending on REPL.
+A nil ID stands for a request that isn't known, which counts as pending,
+as does any request on a buffer that keeps no track of them."
+  (or (null id)
+      (and (buffer-live-p repl)
+           (let ((pending (buffer-local-value 'nrepl-pending-requests repl)))
+             (or (not (hash-table-p pending))
+                 (gethash id pending))))))
+
+(defun cider-stdin--ensure-pending (repl id)
+  "Signal a `user-error' unless the evaluation ID still runs on REPL.
+Input sent after it's done would be read by the next evaluation that reads."
+  (unless (cider-stdin--request-pending-p repl id)
+    (user-error "The evaluation that was reading input is done")))
+
+(defun cider-stdin-send-file (repl &optional eof id)
+  "Read a file name and send the file's contents to the standard input of REPL.
+A newline is added to contents that don't end in one.  Follow them with the
+end of the input when EOF is non-nil.  When ID is non-nil it's the
+evaluation that reads the input, and nothing is sent if it's done by the
+time the file is chosen."
+  ;; With the directory as the default, a bare RET doesn't pick the file of
+  ;; the current buffer.
+  (let ((file (read-file-name (if eof
+                                  "Send as the whole input: "
+                                "Send as input: ")
+                              nil default-directory t)))
+    (unless (file-regular-p file)
+      (user-error "%s is not a file" (abbreviate-file-name file)))
+    (let ((text (with-temp-buffer
+                  (insert-file-contents file)
+                  (buffer-string))))
+      (when (and (string-empty-p text) (not eof))
+        (user-error "%s is empty" (abbreviate-file-name file)))
+      (cider-stdin--ensure-pending repl id)
+      (cider-stdin-send repl (cider-stdin--whole-lines text) eof)
+      (message "Sent %s to the evaluation%s"
+               (abbreviate-file-name file)
+               (if eof ", and the end of the input" "")))))
+
+;;;; Writing the input in a buffer
+
+(defvar-local cider-stdin-edit--repl nil
+  "The REPL whose evaluation the input in this buffer is for.")
+
+(defvar-local cider-stdin-edit--request-id nil
+  "The id of the evaluation that the input in this buffer is for, if known.")
+
+(defvar-local cider-stdin-edit--interrupt-on-cancel nil
+  "Whether to interrupt the evaluation when the input isn't sent.")
+
+;; The buffer is text, so the user may well switch it to another major mode.
+(dolist (var '(cider-stdin-edit--repl
+               cider-stdin-edit--request-id
+               cider-stdin-edit--interrupt-on-cancel))
+  (put var 'permanent-local t))
+
+(defvar cider-stdin-edit-mode-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "C-c C-c") #'cider-stdin-edit-send)
+    (define-key map (kbd "C-c C-k") #'cider-stdin-edit-cancel)
+    map)
+  "Keymap of `cider-stdin-edit-mode'.")
+
+(define-derived-mode cider-stdin-edit-mode text-mode "Stdin"
+  "Major mode for writing the input of an evaluation that reads it.
+
+\\{cider-stdin-edit-mode-map}"
+  (setq header-line-format
+        (substitute-command-keys
+         "Input for the evaluation: \\[cider-stdin-edit-send] sends it (with a prefix argument, the end of the input too), \\[cider-stdin-edit-cancel] cancels")))
+
+(defun cider-stdin-edit--abandon ()
+  "Interrupt the evaluation that waits for the input of this buffer.
+That's done only for an evaluation with no other place to type its input in."
+  (let ((repl cider-stdin-edit--repl)
+        (id cider-stdin-edit--request-id))
+    (when (and cider-stdin-edit--interrupt-on-cancel
+               id
+               (cider-stdin--request-pending-p repl id))
+      (nrepl-request:interrupt id (cider-interrupt-handler repl) repl))
+    (setq cider-stdin-edit--interrupt-on-cancel nil)))
+
+(put 'cider-stdin-edit--abandon 'permanent-local-hook t)
+
+(defun cider-stdin-edit (repl &optional request-id interrupt-on-cancel)
+  "Pop up a buffer to write the input of an evaluation on REPL in.
+The buffer keeps what was sent from it the last time, so that it can be
+changed and sent again.  An evaluation that the buffer was still the only
+place to give input to is interrupted, as with `cider-stdin-edit-cancel'.
+REQUEST-ID is the id of the evaluation, if known.
+When INTERRUPT-ON-CANCEL is non-nil, cancelling or killing the buffer
+interrupts that evaluation, which is for an evaluation with no other place
+to type its input in."
+  (pop-to-buffer (get-buffer-create "*cider-stdin*"))
+  (unless (derived-mode-p 'cider-stdin-edit-mode)
+    (cider-stdin-edit-mode))
+  ;; An evaluation that still waits for this buffer would be left with no
+  ;; way to get its input.
+  (unless (and (eq repl cider-stdin-edit--repl)
+               (equal request-id cider-stdin-edit--request-id))
+    (cider-stdin-edit--abandon))
+  (add-hook 'kill-buffer-hook #'cider-stdin-edit--abandon nil t)
+  (setq cider-stdin-edit--repl repl
+        cider-stdin-edit--request-id request-id
+        cider-stdin-edit--interrupt-on-cancel interrupt-on-cancel))
+
+(defun cider-stdin-edit-send (&optional eof)
+  "Send the text of this buffer to the evaluation that reads input.
+A newline is added to text that doesn't end in one, so that the last line
+is read too.  With the prefix argument EOF the end of the input follows the
+text."
+  (interactive "P")
+  (unless (buffer-live-p cider-stdin-edit--repl)
+    (user-error "The REPL this input was for is gone"))
+  (when (and (= (buffer-size) 0) (not eof))
+    (user-error "There's nothing to send"))
+  (cider-stdin--ensure-pending cider-stdin-edit--repl cider-stdin-edit--request-id)
+  (cider-stdin-send cider-stdin-edit--repl
+                    (cider-stdin--whole-lines (buffer-string))
+                    eof)
+  (setq cider-stdin-edit--interrupt-on-cancel nil)
+  (quit-window))
+
+(defun cider-stdin-edit-cancel ()
+  "Leave this buffer without sending its text.
+Interrupt the evaluation if it has no other place to type its input in."
+  (interactive)
+  (cider-stdin-edit--abandon)
+  (quit-window))
 
 (defun cider--connection-for-session (session)
   "Return the connection buffer whose nREPL SESSION matches, or nil.
@@ -1413,21 +1587,46 @@ one `cider-current-repl' happens to resolve to."
                          (equal session (buffer-local-value 'nrepl-tooling-session buf)))))
               (buffer-list))))
 
+(defun cider-need-input--send-file (repl eof id)
+  "Send a file to the evaluation ID on REPL, and the end of the input if EOF.
+Return non-nil if it was sent.  Quitting the file prompt or picking
+something that can't be sent returns nil, to go back to the stdin prompt."
+  (condition-case err
+      (progn (cider-stdin-send-file repl eof id) t)
+    (quit nil)
+    ((file-error user-error)
+     (message "%s" (error-message-string err))
+     (sit-for 1.5)
+     nil)))
+
 (defun cider-need-input--at-minibuffer (buffer repl id)
   "Read a line at the minibuffer and send it to the evaluation ID on REPL.
-BUFFER is the one that the evaluation was sent from.  Quitting interrupts
-the evaluation, or all of those pending on REPL when ID is nil."
-  (let ((map (make-sparse-keymap)))
+BUFFER is the one that the evaluation was sent from.  The prompt has keys to
+end the input, to send a file and to write the input in a buffer instead.
+Quitting interrupts the evaluation, or all of those pending on REPL when ID
+is nil."
+  (let ((map (make-sparse-keymap))
+        done)
     (set-keymap-parent map minibuffer-local-map)
     (define-key map (kbd "C-c C-c") #'abort-recursive-edit)
     (define-key map (kbd "C-c C-d") #'cider-need-input-send-eof)
+    (define-key map (kbd "C-c C-f") #'cider-need-input-send-file)
+    (define-key map (kbd "C-c C-e") #'cider-need-input-edit)
     (condition-case nil
-        (let* ((cider-need-input--eof nil)
-               (input (read-from-minibuffer (cider-need-input--prompt repl) nil map)))
-          ;; An empty string is what nREPL turns into EOF; a line otherwise.
-          (nrepl-request:stdin (if cider-need-input--eof "" (concat input "\n"))
-                               (cider-stdin-handler buffer)
-                               repl))
+        ;; The evaluation can be over by the time a file prompt is left.
+        (while (and (not done) (cider-stdin--request-pending-p repl id))
+          (let* ((cider-need-input--action nil)
+                 (input (read-from-minibuffer (cider-need-input--prompt repl) nil map
+                                              nil 'cider-stdin-history)))
+            (setq done
+                  (pcase cider-need-input--action
+                    ('eof (cider-stdin-send repl "" t) t)
+                    ('edit (cider-stdin-edit repl id t) t)
+                    (`(file . ,eof) (cider-need-input--send-file repl eof id))
+                    (_ (nrepl-request:stdin (concat input "\n")
+                                            (cider-stdin-handler buffer)
+                                            repl)
+                       t)))))
       (quit
        (when (buffer-live-p repl)
          (if id
@@ -1450,7 +1649,9 @@ interrupt just the blocked evaluation.  Without it, both fall back to
 `cider-current-repl' and a connection-wide interrupt.
 
 At the prompt, \\`RET' sends the line, `cider-need-input-send-eof' sends
-end-of-input, and cancelling (quit) interrupts the evaluation."
+end-of-input, `cider-need-input-send-file' sends a file,
+`cider-need-input-edit' opens a buffer to write the input in, and
+cancelling (quit) interrupts the evaluation."
   (with-current-buffer buffer
     (let* ((session (and response (nrepl-dict-get response "session")))
            (id (and response (nrepl-dict-get response "id")))

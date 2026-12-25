@@ -518,6 +518,24 @@ PROPERTY should be a symbol of either 'text, 'ansi-context or
       (cider-repl-stdin-send-eof)
       (expect sent :to-equal '("abc" ""))))
 
+  (it "has keys for a file and for the input buffer"
+    (expect (lookup-key cider-repl-stdin-mode-map (kbd "C-c C-f"))
+            :to-be 'cider-repl-stdin-send-file)
+    (expect (lookup-key cider-repl-stdin-mode-map (kbd "C-c C-e"))
+            :to-be 'cider-repl-stdin-edit))
+
+  (it "sends a file and opens the input buffer only while an evaluation reads"
+    (spy-on 'cider-stdin-send-file)
+    (spy-on 'cider-stdin-edit)
+    (with-current-buffer repl
+      (expect (cider-repl-stdin-send-file) :to-throw 'user-error)
+      (expect (cider-repl-stdin-edit) :to-throw 'user-error)
+      (cider-repl-read-stdin repl "7")
+      (cider-repl-stdin-send-file t)
+      (cider-repl-stdin-edit)
+      (expect 'cider-stdin-send-file :to-have-been-called-with repl t "7")
+      (expect 'cider-stdin-edit :to-have-been-called-with repl "7")))
+
   (it "turns the mode off when the evaluation is done"
     (with-current-buffer repl
       (cider-repl-read-stdin repl "7")
