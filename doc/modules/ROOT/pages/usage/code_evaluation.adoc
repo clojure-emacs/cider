@@ -313,11 +313,15 @@ NOTE: CIDER internally increases the timeout to 30 seconds for the first sync ev
 
 When code you evaluate reads from standard input - `(read-line)`, `(read)`,
 `(slurp *in*)`, and so on - the evaluation blocks until you supply that input.
-CIDER prompts for it at the minibuffer with a `Stdin` prompt. This happens for
-any evaluation, whether you triggered it from the REPL or from a source buffer,
-and the input is routed back to the exact connection that asked for it.
+Where you type it depends on where the evaluation came from:
 
-At the prompt you have three options:
+* For code entered at the REPL, you type the input in the REPL buffer, right
+  after whatever the code has printed so far, as you would in a terminal.
+* For code evaluated from a source buffer, CIDER prompts at the minibuffer with
+  a `Stdin` prompt.
+
+Either way the input goes to the exact connection that asked for it, and the
+keys are the same:
 
 |===
 | Key | Effect
@@ -339,6 +343,40 @@ program keeps reading).
 TIP: If code reads until end-of-stream (for example `(slurp *in*)` or a
 `(loop [] (when-let [line (read-line)] ... (recur)))`), you need kbd:[C-c C-d]
 to finish it - there is no other way to signal that no more input is coming.
+
+=== Typing the input in the REPL
+
+While an evaluation reads its input in the REPL buffer, `Stdin` shows in the
+mode line (that's `cider-repl-stdin-mode`) and what you type after the output
+goes to the evaluation, not to the REPL. That lasts until the evaluation is
+done, so you can type several lines without waiting to be asked for each one.
+It also means that a form you type ahead while such an evaluation is still
+running is taken as its input, not queued as the next evaluation.
+Emacs isn't blocked in the meantime, unlike with the minibuffer prompt.
+
+With text typed on the line, kbd:[C-c C-d] sends that text without a newline
+and then the end of the input, the way kbd:[C-d] does in a terminal. Code that
+reads lines until the end takes it as the last line, and needs one more
+kbd:[C-c C-d] to stop.
+
+=== Choosing where to type the input
+
+`cider-stdin-source` decides where the input is read:
+
+[source,lisp]
+----
+;; the REPL for its own evaluations, the minibuffer for the rest (the default)
+(setq cider-stdin-source 'auto)
+
+;; always the minibuffer
+(setq cider-stdin-source 'minibuffer)
+
+;; always the REPL, which pops up when the evaluation came from elsewhere
+(setq cider-stdin-source 'repl)
+----
+
+An evaluation that a command waits on reads at the minibuffer whatever the
+setting, as Emacs is busy until it finishes.
 
 == Configuration
 
