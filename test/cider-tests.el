@@ -427,6 +427,13 @@
              (params (cider--update-jack-in-cmd params)))
         (expect params :to-equal '(:jack-in-cmd "Snowcrash"))))))
 
+(describe "cider"
+  (it "points at the commands to call from Lisp in a batch Emacs"
+    (spy-on 'completing-read)
+    (let ((noninteractive t))
+      (expect (cider) :to-throw 'user-error))
+    (expect 'completing-read :not :to-have-been-called)))
+
 (describe "cider-connect-sibling-cljs"
   ;; restore:
   ;; - `cider-cljs-repl-types` changed by `cider-register-cljs-repl-type`.

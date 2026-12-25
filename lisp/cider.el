@@ -450,8 +450,13 @@ their supplied or default values."
 
 ;;;###autoload
 (defun cider ()
-  "Start a connection of any type interactively."
+  "Start a connection of any type interactively.
+This only reads the command to run from the minibuffer.  Lisp code should
+call one of `cider-connection-init-commands' with the parameters it needs,
+e.g. `cider-connect-clj' with a host and a port."
   (interactive)
+  (when noninteractive
+    (user-error "`cider' asks which command to run, so it needs an interactive Emacs; call `cider-connect-clj' or `cider-jack-in-clj' from Lisp"))
   (when-let* ((command (intern (completing-read "Select command: "
                                                    (cider--completion-table-with-category
                                                     cider-connection-init-commands 'command)))))
