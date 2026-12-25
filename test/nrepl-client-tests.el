@@ -544,6 +544,23 @@
         (when (process-live-p server-process) (delete-process server-process))
         (when (buffer-live-p server-buffer) (kill-buffer server-buffer))))))
 
+(describe "nrepl-sync-request asked for input"
+  (it "tells the handler that the request is being waited on"
+    (let ((responses (list '(dict "id" "1" "status" ("need-input"))
+                           '(dict "id" "1" "status" ("done"))))
+          callback seen)
+      (spy-on 'nrepl-send-request :and-call-fake
+              (lambda (_request cb &rest _) (setq callback cb) "1"))
+      (spy-on 'nrepl--mark-id-completed)
+      (spy-on 'accept-process-output :and-call-fake
+              (lambda (&rest _) (funcall callback (pop responses)) t))
+      (let ((nrepl-need-input-handler-function
+             (lambda (&rest _) (push nrepl-sync-request-needs-input seen))))
+        (with-temp-buffer
+          (nrepl-sync-request '("op" "eval") (current-buffer))))
+      (expect seen :to-equal '(t))
+      (expect nrepl-sync-request-needs-input :to-be nil))))
+
 (describe "nrepl-sync-request waiting for the response"
   :var (callback)
   (before-each
