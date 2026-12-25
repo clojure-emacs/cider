@@ -1007,6 +1007,11 @@ the standard session."
 (defvar nrepl-ongoing-sync-request nil
   "Dynamically bound to t while a sync request is ongoing.")
 
+(defvar nrepl-sync-request-needs-input nil
+  "Dynamically bound to t while a sync request has its need-input handled.
+`nrepl-need-input-handler-function' can tell by it that the caller is
+waiting for the request, so the input has to be read right away.")
+
 (cl-defun nrepl-sync-request (request connection &key abort-on-input
                                       tooling callback)
   "Send REQUEST to the nREPL server synchronously using CONNECTION.
@@ -1047,7 +1052,8 @@ positional shim retained for backward compatibility."
             ;; input or cancels) instead of waiting for the timeout.
             (if (and (member "need-input" status)
                      nrepl-need-input-handler-function)
-                (progn (funcall nrepl-need-input-handler-function (current-buffer) response)
+                (progn (let ((nrepl-sync-request-needs-input t))
+                         (funcall nrepl-need-input-handler-function (current-buffer) response))
                        ;; If the user took a few seconds to respond, we might
                        ;; unnecessarily timeout, so let's reset the timer.
                        (setq time0 (current-time)))
