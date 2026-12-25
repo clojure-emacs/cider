@@ -414,6 +414,128 @@ PROPERTY should be a symbol of either 'text, 'ansi-context or
       (expect (simulate-cider-output "\033hi" 'text)
               :to-equal "\033hi\n"))))
 
+(describe "reading the standard input of an evaluation in the REPL"
+  :var (repl sent)
+  (before-each
+    (setq sent nil
+          repl (generate-new-buffer " *stdin-repl*"))
+    (with-current-buffer repl
+      (cider-repl-mode)
+      (cider-repl-reset-markers)
+      ;; as left by `cider-repl--send-input'
+      (insert "user> (run)\n")
+      (cider-repl--mark-input-start)
+      (cider-repl--mark-output-start)
+      (setq nrepl-pending-requests (make-hash-table :test 'equal)
+            nrepl-completed-requests (make-hash-table :test 'equal))
+      (puthash "7" (nrepl-make-eval-handler) nrepl-pending-requests))
+    (spy-on 'nrepl-request:stdin :and-call-fake
+            (lambda (input &rest _) (setq sent (append sent (list input)))))
+    (spy-on 'cider-stdin-handler :and-return-value #'ignore)
+    (spy-on 'message))
+  (after-each
+    (kill-buffer repl))
+
+  (it "turns the mode on when the evaluation asks for input"
+    (cider-repl-read-stdin repl "7")
+    (expect (buffer-local-value 'cider-repl-stdin-mode repl) :to-be-truthy)
+    (expect 'message :to-have-been-called-times 1))
+
+  (it "says so once, however many lines the evaluation asks for"
+    (cider-repl-read-stdin repl "7")
+    (cider-repl-read-stdin repl "7")
+    (expect 'message :to-have-been-called-times 1))
+
+  (it "pops to the REPL for an evaluation sent from another buffer"
+    (spy-on 'pop-to-buffer)
+    (cider-repl-read-stdin repl "7" t)
+    (expect 'pop-to-buffer :to-have-been-called-with repl))
+
+  (it "sends the line typed after the output and keeps it as output"
+    (with-current-buffer repl
+      (cider-repl-emit-stdout repl "name? ")
+      (cider-repl-read-stdin repl "7")
+      (goto-char (point-max))
+      (insert "Bob (")
+      (cider-repl-stdin-send-line)
+      (expect sent :to-equal '("Bob (\n"))
+      (expect (buffer-substring-no-properties (point-min) (point-max))
+              :to-equal "user> (run)\nname? Bob (\n")
+      (expect (marker-position cider-repl-input-start-mark) :to-equal (point-max))
+      ;; the open paren in the line doesn't unbalance what's typed next
+      (expect (car (syntax-ppss (point-max))) :to-equal 0)
+      (expect (get-text-property (- (point-max) 2) 'cider-old-input) :to-be nil)
+      ;; what the evaluation prints next comes after the line
+      (cider-repl-emit-stdout repl "hi\n")
+      (expect (buffer-substring-no-properties (point-min) (point-max))
+              :to-equal "user> (run)\nname? Bob (\nhi\n")
+      ;; and the mode stays on for the next line
+      (expect cider-repl-stdin-mode :to-be-truthy)))
+
+  (it "moves a line typed at the prompt above it"
+    (spy-on 'pop-to-buffer)
+    (with-current-buffer repl
+      (setq cider-buffer-ns "user")
+      (cider-repl-emit-stdout repl "3")
+      (cider-repl--insert-prompt "user")
+      (cider-repl-read-stdin repl "7" t)
+      (goto-char (point-max))
+      (insert "Bob")
+      (cider-repl-stdin-send-line)
+      (expect sent :to-equal '("Bob\n"))
+      (expect (buffer-substring-no-properties (point-min) (point-max))
+              :to-equal "user> (run)\n3\nBob\nuser> ")
+      (expect (marker-position cider-repl-input-start-mark) :to-equal (point-max))
+      (expect (point) :to-equal (point-max))))
+
+  (it "sends an empty line as a newline, not as the end of the input"
+    (with-current-buffer repl
+      (cider-repl-read-stdin repl "7")
+      (cider-repl-stdin-send-line)
+      (expect sent :to-equal '("\n"))))
+
+  (it "ends the input with an empty string"
+    (with-current-buffer repl
+      (cider-repl-read-stdin repl "7")
+      (cider-repl-stdin-send-eof)
+      (expect sent :to-equal '(""))))
+
+  (it "sends what was typed, without a newline, before ending the input"
+    (with-current-buffer repl
+      (cider-repl-read-stdin repl "7")
+      (goto-char (point-max))
+      (insert "abc")
+      (cider-repl-stdin-send-eof)
+      (expect sent :to-equal '("abc" ""))))
+
+  (it "turns the mode off when the evaluation is done"
+    (with-current-buffer repl
+      (cider-repl-read-stdin repl "7")
+      (funcall (gethash "7" nrepl-pending-requests) '(dict "id" "7" "out" "x"))
+      (expect cider-repl-stdin-mode :to-be-truthy)
+      (funcall (gethash "7" nrepl-pending-requests) '(dict "id" "7" "status" ("done")))
+      (expect (gethash "7" nrepl-pending-requests) :to-be nil)
+      (expect cider-repl-stdin-mode :not :to-be-truthy)
+      (expect cider-repl--stdin-request-id :to-be nil)))
+
+  (it "leaves the mode on when another evaluation is done"
+    (with-current-buffer repl
+      (puthash "8" #'ignore nrepl-pending-requests)
+      (cider-repl-read-stdin repl "7")
+      (cider-repl-read-stdin repl "8")
+      (funcall (gethash "7" nrepl-pending-requests) '(dict "id" "7" "status" ("done")))
+      (expect cider-repl-stdin-mode :to-be-truthy)))
+
+  (it "goes back to evaluating when the evaluation is gone"
+    (spy-on 'cider-repl-return)
+    (with-current-buffer repl
+      (cider-repl-read-stdin repl "7")
+      (remhash "7" nrepl-pending-requests)
+      (cider-repl-stdin-send-line)
+      (expect sent :to-be nil)
+      (expect 'cider-repl-return :to-have-been-called)
+      (expect cider-repl-stdin-mode :not :to-be-truthy))))
+
 (describe "cider-locref-at-point"
   (it "works with stdout-stacktrace refs"
     (with-temp-buffer

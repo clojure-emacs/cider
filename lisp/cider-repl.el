@@ -1591,6 +1591,123 @@ If NEWLINE is true then add a newline at the end of the input."
          :column (cider-column-number-at-pos input-start)
          :additional-params (cider--repl-request-plist))))))
 
+;;; Reading the standard input of an evaluation
+
+(defvar-local cider-repl--stdin-request-id nil
+  "The id of the evaluation that reads its input in this REPL buffer.")
+
+(defvar cider-repl-stdin-mode-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "RET") #'cider-repl-stdin-send-line)
+    (define-key map (kbd "C-<return>") #'cider-repl-stdin-send-line)
+    (define-key map (kbd "C-c C-d") #'cider-repl-stdin-send-eof)
+    map)
+  "Keymap of `cider-repl-stdin-mode'.")
+
+(define-minor-mode cider-repl-stdin-mode
+  "Minor mode for typing the standard input of an evaluation in the REPL.
+CIDER turns it on in a REPL buffer when an evaluation asks for input there
+\(see `cider-stdin-source') and off when that evaluation is done.  While
+it's on, what is typed after the output goes to the evaluation and not to
+the REPL:
+
+\\{cider-repl-stdin-mode-map}
+`cider-interrupt' stops the evaluation, as always."
+  :lighter " Stdin"
+  :group 'cider-repl
+  (unless cider-repl-stdin-mode
+    (setq cider-repl--stdin-request-id nil)))
+
+(defun cider-repl--stdin-finish (repl id)
+  "Stop reading input in REPL if the evaluation ID is the one that reads it."
+  (when (buffer-live-p repl)
+    (with-current-buffer repl
+      (when (equal id cider-repl--stdin-request-id)
+        (cider-repl-stdin-mode -1)))))
+
+(defun cider-repl--stdin-watch-request (id)
+  "Have the response that ends request ID turn `cider-repl-stdin-mode' off.
+The current buffer is the REPL that the request was sent on."
+  (when-let* ((callback (gethash id nrepl-pending-requests)))
+    (let ((repl (current-buffer)))
+      (puthash id
+               (lambda (response)
+                 (unwind-protect
+                     (funcall callback response)
+                   (when (member "done" (nrepl-dict-get response "status"))
+                     (cider-repl--stdin-finish repl id))))
+               nrepl-pending-requests))))
+
+(defun cider-repl-read-stdin (repl id &optional select)
+  "Have the input that the evaluation ID asked for typed in REPL.
+Pop to REPL when SELECT is non-nil, which is for an evaluation that was
+sent from another buffer."
+  (let (started)
+    (with-current-buffer repl
+      (unless (and cider-repl-stdin-mode (equal id cider-repl--stdin-request-id))
+        (setq started t)
+        (cider-repl-stdin-mode 1)
+        (setq cider-repl--stdin-request-id id)
+        (cider-repl--stdin-watch-request id)))
+    (when started
+      (when select
+        (pop-to-buffer repl)
+        (goto-char (point-max)))
+      (message "%s"
+               (substitute-command-keys
+                (format "The evaluation is reading input from %s: \\<cider-repl-stdin-mode-map>\\[cider-repl-stdin-send-line] sends a line, \\[cider-repl-stdin-send-eof] ends the input, \\<cider-repl-mode-map>\\[cider-interrupt] interrupts it"
+                        (buffer-name repl)))))))
+
+(defun cider-repl--stdin-reading-p ()
+  "Whether the evaluation that reads its input in this REPL is still running.
+Turn `cider-repl-stdin-mode' off if it isn't."
+  (or (and cider-repl--stdin-request-id
+           (gethash cider-repl--stdin-request-id nrepl-pending-requests))
+      (progn (cider-repl-stdin-mode -1) nil)))
+
+(defun cider-repl--stdin-commit-input ()
+  "Turn the text typed in the input area into output and return it.
+It's followed by a newline in the buffer, but not in the text returned.
+While the REPL waits for its own evaluation that puts the text where it was
+typed.  At the prompt, which is where the input of an evaluation sent from
+another buffer is typed, the text moves above the prompt."
+  (let ((input (cider-repl--current-input))
+        ;; The output before a prompt ends ahead of the newline that the
+        ;; prompt starts on, unless it ended in one itself.
+        (ends-line (save-excursion
+                     (goto-char cider-repl-output-end)
+                     (and (eolp) (not (bolp)) (not (eobp))))))
+    (delete-region cider-repl-input-start-mark (point-max))
+    (cider-repl--emit-output (current-buffer)
+                             (if ends-line (concat "\n" input) (concat input "\n"))
+                             'cider-repl-input-face)
+    (goto-char (point-max))
+    input))
+
+(defun cider-repl-stdin-send-line ()
+  "Send the line typed after the output to the evaluation that reads input."
+  (interactive)
+  (if (cider-repl--stdin-reading-p)
+      (nrepl-request:stdin (concat (cider-repl--stdin-commit-input) "\n")
+                           (cider-stdin-handler)
+                           (current-buffer))
+    (cider-repl-return)))
+
+(defun cider-repl-stdin-send-eof ()
+  "End the input of the evaluation that reads it in this REPL.
+Text typed after the output is sent first, without a newline.  This is what
+makes `read-line' return nil and lets `(slurp *in*)' finish."
+  (interactive)
+  (if (cider-repl--stdin-reading-p)
+      (progn
+        (unless (string-empty-p (cider-repl--current-input))
+          (nrepl-request:stdin (cider-repl--stdin-commit-input)
+                               (cider-stdin-handler)
+                               (current-buffer)))
+        ;; An empty string is what nREPL turns into EOF.
+        (nrepl-request:stdin "" (cider-stdin-handler) (current-buffer)))
+    (call-interactively #'cider-doc-menu)))
+
 (defun cider-repl-return (&optional end-of-input)
   "Evaluate the current input string, or insert a newline.
 Send the current input only if a whole expression has been entered,

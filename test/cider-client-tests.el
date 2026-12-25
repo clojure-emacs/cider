@@ -794,6 +794,58 @@
     (expect 'nrepl-request:interrupt :to-have-been-called-with "42" #'ignore conn)
     (expect 'cider-interrupt-repl :not :to-have-been-called)))
 
+(describe "cider-stdin-source"
+  :var (repl source)
+  (before-each
+    (setq repl (generate-new-buffer " *repl-s2*")
+          source (generate-new-buffer " *source*"))
+    (with-current-buffer repl (setq-local nrepl-session "s2"))
+    (spy-on 'cider-repls :and-return-value (list repl))
+    (spy-on 'nrepl-request:stdin)
+    (spy-on 'read-from-minibuffer :and-return-value "hi")
+    (spy-on 'cider-repl-read-stdin))
+  (after-each
+    (kill-buffer repl)
+    (kill-buffer source))
+
+  (it "reads in the REPL for an evaluation sent from it"
+    (cider-need-input repl '(dict "session" "s2" "id" "42"))
+    (expect 'cider-repl-read-stdin :to-have-been-called-with repl "42" nil)
+    (expect 'read-from-minibuffer :not :to-have-been-called))
+
+  (it "reads at the minibuffer for an evaluation sent from another buffer"
+    (cider-need-input source '(dict "session" "s2" "id" "42"))
+    (expect 'cider-repl-read-stdin :not :to-have-been-called)
+    (expect 'read-from-minibuffer :to-have-been-called))
+
+  (it "reads in the REPL for any evaluation when set to `repl'"
+    (let ((cider-stdin-source 'repl))
+      (cider-need-input source '(dict "session" "s2" "id" "42")))
+    (expect 'cider-repl-read-stdin :to-have-been-called-with repl "42" t))
+
+  (it "reads at the minibuffer for any evaluation when set to `minibuffer'"
+    (let ((cider-stdin-source 'minibuffer))
+      (cider-need-input repl '(dict "session" "s2" "id" "42")))
+    (expect 'cider-repl-read-stdin :not :to-have-been-called)
+    (expect 'read-from-minibuffer :to-have-been-called))
+
+  (it "reads in the REPL while an unrelated request is waited on"
+    (let ((nrepl-ongoing-sync-request t))
+      (cider-need-input repl '(dict "session" "s2" "id" "42")))
+    (expect 'cider-repl-read-stdin :to-have-been-called))
+
+  (it "reads at the minibuffer when the response names no request"
+    (cider-need-input repl '(dict "session" "s2"))
+    (expect 'cider-repl-read-stdin :not :to-have-been-called)
+    (expect 'read-from-minibuffer :to-have-been-called))
+
+  (it "reads at the minibuffer for an evaluation that a command waits on"
+    (let ((cider-stdin-source 'repl)
+          (nrepl-sync-request-needs-input t))
+      (cider-need-input repl '(dict "session" "s2" "id" "42")))
+    (expect 'cider-repl-read-stdin :not :to-have-been-called)
+    (expect 'read-from-minibuffer :to-have-been-called)))
+
 (describe "cider-need-input-send-eof"
   (it "sets the EOF flag"
     (let ((cider-need-input--eof nil))

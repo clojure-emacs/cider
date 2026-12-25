@@ -1340,6 +1340,38 @@ FORMAT-OPTIONS is an optional configuration map for cljfmt."
     (nrepl-dict-get response "formatted-edn")))
 
 ;;; Dealing with input
+(defcustom cider-stdin-source 'auto
+  "Where to type the input that an evaluation reads from its standard input.
+The value is one of:
+
+`auto'        the REPL buffer when the evaluation was sent from it, the
+              minibuffer otherwise.
+`minibuffer'  always the minibuffer.
+`repl'        always the REPL buffer, which is popped up for an evaluation
+              sent from elsewhere.
+
+In the REPL buffer the input is typed after the output of the evaluation,
+with `cider-repl-stdin-mode' on for as long as the evaluation runs.  An
+evaluation that a command waits on always reads at the minibuffer, as Emacs
+is busy until it's done."
+  :type '(choice (const :tag "The REPL for its own evaluations, else the minibuffer" auto)
+                 (const :tag "The minibuffer" minibuffer)
+                 (const :tag "The REPL buffer" repl))
+  :group 'cider
+  :package-version '(cider . "2.1.0"))
+
+(declare-function cider-repl-read-stdin "cider-repl")
+
+(defun cider-need-input--in-repl-p (buffer repl id)
+  "Whether the input for request ID, sent from BUFFER, is to be read in REPL.
+See `cider-stdin-source'."
+  (and id
+       (buffer-live-p repl)
+       (not nrepl-sync-request-needs-input)
+       (pcase cider-stdin-source
+         ('repl t)
+         ('auto (eq buffer repl)))))
+
 (defun cider-stdin-handler (&optional _buffer)
   "Make a stdin response handler for _BUFFER.
 Intentionally swallows value/out/err so the response is consumed without
@@ -1381,9 +1413,31 @@ one `cider-current-repl' happens to resolve to."
                          (equal session (buffer-local-value 'nrepl-tooling-session buf)))))
               (buffer-list))))
 
+(defun cider-need-input--at-minibuffer (buffer repl id)
+  "Read a line at the minibuffer and send it to the evaluation ID on REPL.
+BUFFER is the one that the evaluation was sent from.  Quitting interrupts
+the evaluation, or all of those pending on REPL when ID is nil."
+  (let ((map (make-sparse-keymap)))
+    (set-keymap-parent map minibuffer-local-map)
+    (define-key map (kbd "C-c C-c") #'abort-recursive-edit)
+    (define-key map (kbd "C-c C-d") #'cider-need-input-send-eof)
+    (condition-case nil
+        (let* ((cider-need-input--eof nil)
+               (input (read-from-minibuffer (cider-need-input--prompt repl) nil map)))
+          ;; An empty string is what nREPL turns into EOF; a line otherwise.
+          (nrepl-request:stdin (if cider-need-input--eof "" (concat input "\n"))
+                               (cider-stdin-handler buffer)
+                               repl))
+      (quit
+       (when (buffer-live-p repl)
+         (if id
+             (nrepl-request:interrupt id (cider-interrupt-handler repl) repl)
+           (cider-interrupt-repl repl)))))))
+
 (defun cider-need-input (buffer &optional response)
   "Handle a need-input request from BUFFER.
-Read a line at the minibuffer and send it to the blocked evaluation.
+Have the input typed in the REPL buffer when `cider-stdin-source' says so.
+Otherwise read a line at the minibuffer and send it to the blocked evaluation.
 Cancelling the prompt interrupts that evaluation instead: the previous
 behavior sent nil, which bencodes to an empty list rather than a string - a
 type-incorrect `stdin' op that nREPL treated as EOF, so cancelling silently
@@ -1401,23 +1455,10 @@ end-of-input, and cancelling (quit) interrupts the evaluation."
     (let* ((session (and response (nrepl-dict-get response "session")))
            (id (and response (nrepl-dict-get response "id")))
            (repl (or (cider--connection-for-session session)
-                     (cider-current-repl)))
-           (map (make-sparse-keymap)))
-      (set-keymap-parent map minibuffer-local-map)
-      (define-key map (kbd "C-c C-c") #'abort-recursive-edit)
-      (define-key map (kbd "C-c C-d") #'cider-need-input-send-eof)
-      (condition-case nil
-          (let* ((cider-need-input--eof nil)
-                 (input (read-from-minibuffer (cider-need-input--prompt repl) nil map)))
-            ;; An empty string is what nREPL turns into EOF; a line otherwise.
-            (nrepl-request:stdin (if cider-need-input--eof "" (concat input "\n"))
-                                 (cider-stdin-handler buffer)
-                                 repl))
-        (quit
-         (when (buffer-live-p repl)
-           (if id
-               (nrepl-request:interrupt id (cider-interrupt-handler repl) repl)
-             (cider-interrupt-repl repl))))))))
+                     (cider-current-repl))))
+      (if (cider-need-input--in-repl-p buffer repl id)
+          (cider-repl-read-stdin repl id (not (eq buffer repl)))
+        (cider-need-input--at-minibuffer buffer repl id)))))
 
 (provide 'cider-client)
 
