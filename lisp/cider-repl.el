@@ -2035,9 +2035,11 @@ If USE-CURRENT-INPUT is non-nil, use the current input."
   "File to save the persistent REPL history to.
 If this is set to a path the history will be global to all projects.  If this is
 set to `per-project', the history will be stored in a file (.cider-history) at
-the root of each project."
+the root of each project.  Set it to `per-project-and-type' to keep
+separate .cider-history-clj and .cider-history-cljs files there."
   :type '(choice (const :tag "Don't save the history" nil)
                  (const :tag "A file in each project" per-project)
+                 (const :tag "A file per project and REPL type" per-project-and-type)
                  (file :tag "A file for all projects"))
   :package-version '(cider . "0.4.0"))
 
@@ -2062,6 +2064,39 @@ It does not yet set the input history."
    (lambda (dir) (and dir (not (tramp-tramp-file-p dir))))
    (list nrepl-project-dir (cider-project-dir) default-directory)))
 
+(defun cider-repl--load-history-file ()
+  "Load the configured history file and arrange to save it on exit."
+  (condition-case nil
+      ;; TODO: probably need to set cider-repl-input-history-position as
+      ;; well. In a fresh connection the newest item in the list is
+      ;; currently not available.  After sending one input, everything
+      ;; seems to work.
+      (setq
+       cider-repl-input-history
+       (cider-repl--history-read cider-repl-history-file))
+    (error
+     (message
+      "Malformed cider-repl-history-file: %s" cider-repl-history-file)))
+  (add-hook 'kill-buffer-hook #'cider-repl-history-just-save t t)
+  (add-hook 'kill-emacs-hook #'cider-repl-history-save-all))
+
+(defun cider-repl--switch-history ()
+  "Select the history file for the current project and REPL type."
+  (let* ((name (pcase cider-repl-type
+                 ('clj ".cider-history-clj")
+                 ('cljs ".cider-history-cljs")))
+         (dir (and name (cider-repl--find-dir-for-history)))
+         (file (and dir (expand-file-name name dir))))
+    (unless (equal file cider-repl-history-file)
+      (when cider-repl-history-file
+        (cider-repl-history-just-save))
+      (setq-local cider-repl-history-file file
+                  cider-repl-input-history nil
+                  cider-repl-input-history-position -1
+                  cider-repl-history-pattern nil)
+      (when file
+        (cider-repl--load-history-file)))))
+
 (defun cider-repl-history-load (&optional filename)
   "Load history from FILENAME into current session.
 FILENAME defaults to the value of `cider-repl-history-file' but user
@@ -2069,27 +2104,23 @@ defined filenames can be used to read special history files.
 
 The value of `cider-repl-input-history' is set by this function."
   (interactive (list (cider-repl--history-read-filename)))
-  (cond
-   (filename (setq cider-repl-history-file filename))
-   ((equal 'per-project cider-repl-history-file)
-    (make-local-variable 'cider-repl-input-history)
-    (when-let* ((dir (cider-repl--find-dir-for-history)))
-      (setq-local
-       cider-repl-history-file (expand-file-name ".cider-history" dir)))))
-  (when cider-repl-history-file
-    (condition-case nil
-        ;; TODO: probably need to set cider-repl-input-history-position as
-        ;; well. In a fresh connection the newest item in the list is
-        ;; currently not available.  After sending one input, everything
-        ;; seems to work.
-        (setq
-         cider-repl-input-history
-         (cider-repl--history-read cider-repl-history-file))
-      (error
-       (message
-        "Malformed cider-repl-history-file: %s" cider-repl-history-file)))
-    (add-hook 'kill-buffer-hook #'cider-repl-history-just-save t t)
-    (add-hook 'kill-emacs-hook #'cider-repl-history-save-all)))
+  (if (and (not filename) (eq cider-repl-history-file 'per-project-and-type))
+      (progn
+        ;; REPL mode starts before the connection has supplied its type.
+        (setq-local cider-repl-history-file nil
+                    cider-repl-input-history nil)
+        (add-hook 'cider-repl-type-changed-hook #'cider-repl--switch-history nil t)
+        (cider-repl--switch-history))
+    (cond
+     (filename
+      (remove-hook 'cider-repl-type-changed-hook #'cider-repl--switch-history t)
+      (setq cider-repl-history-file filename))
+     ((eq cider-repl-history-file 'per-project)
+      (make-local-variable 'cider-repl-input-history)
+      (when-let* ((dir (cider-repl--find-dir-for-history)))
+        (setq-local cider-repl-history-file (expand-file-name ".cider-history" dir)))))
+    (when (stringp cider-repl-history-file)
+      (cider-repl--load-history-file))))
 
 (defun cider-repl--history-write (filename)
   "Write history to FILENAME.
@@ -2125,7 +2156,8 @@ FILENAME defaults to the value of `cider-repl-history-file'."
   "Just save the history to `cider-repl-history-file'.
 This function is meant to be used in hooks to avoid lambda
 constructs."
-  (cider-repl-history-save cider-repl-history-file))
+  (when (stringp cider-repl-history-file)
+    (cider-repl-history-save cider-repl-history-file)))
 
 (defun cider-repl-history-save-all ()
   "Save all histories."

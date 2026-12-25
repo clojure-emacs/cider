@@ -8,6 +8,8 @@
 
 ### New features
 
+- [#2363](https://github.com/clojure-emacs/cider/issues/2363): Set `cider-repl-history-file` to `per-project-and-type` to keep separate Clojure and ClojureScript input histories in each project.
+
 - [#4235](https://github.com/clojure-emacs/cider/issues/4235): Let `cider-eval-result-display` be `none`, to show the results of interactive evaluations neither in an overlay nor in the echo area.
 - [#4282](https://github.com/clojure-emacs/cider/pull/4282): Add `cider-load-stale-buffers`, which has the commands that run tests and `cider-run` first load the buffers edited since they were loaded, so that they don't run the code as it was before the edits; it's off by default.
 - [#4275](https://github.com/clojure-emacs/cider/pull/4275): Add `cider-profile-list` (`C-c C-= l`), which lists the vars and namespaces being profiled, and `cider-unprofile-all` (`C-c C-= u`), which stops profiling all of them.

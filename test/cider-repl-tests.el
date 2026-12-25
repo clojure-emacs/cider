@@ -501,6 +501,45 @@ PROPERTY should be a symbol of either 'text, 'ansi-context or
     (expect 'nrepl--eval-request :to-have-been-called-with
             (cdr (assoc 'cljs cider-repl-require-repl-utils-code)) "user")))
 
+(describe "cider-repl-history-file per-project-and-type"
+  (before-each
+    (spy-on 'cider--gather-connect-params)
+    (spy-on 'nrepl-repl-buffer-name :and-return-value " *cider-test-history*"))
+
+  (it "waits for the connection type and restores each history when it changes"
+    (let ((dir (make-temp-file "cider-history" t))
+          (kill-emacs-hook nil))
+      (unwind-protect
+          (with-temp-buffer
+            (setq-local nrepl-project-dir dir
+                        cider-repl-history-file 'per-project-and-type)
+            (cider-repl-history-load)
+            (expect cider-repl-history-file :to-be nil)
+            (cider-set-repl-type 'clj)
+            (expect cider-repl-history-file :to-equal (expand-file-name ".cider-history-clj" dir))
+            (cider-repl--add-to-input-history "(+ 1 2)")
+            (cider-set-repl-type 'cljs)
+            (expect cider-repl-input-history :to-be nil)
+            (cider-repl--add-to-input-history "js/window")
+            (cider-set-repl-type 'clj)
+            (expect cider-repl-input-history :to-equal '("(+ 1 2)"))
+            (expect (cider-repl--history-read (expand-file-name ".cider-history-cljs" dir))
+                    :to-equal '("js/window")))
+        (delete-directory dir t))))
+
+  (it "leaves the shared per-project file alone when the type changes"
+    (let ((dir (make-temp-file "cider-history" t))
+          (kill-emacs-hook nil))
+      (unwind-protect
+          (with-temp-buffer
+            (setq-local nrepl-project-dir dir cider-repl-history-file 'per-project)
+            (cider-repl-history-load)
+            (cider-repl--add-to-input-history "(+ 1 2)")
+            (cider-set-repl-type 'cljs)
+            (expect cider-repl-history-file :to-equal (expand-file-name ".cider-history" dir))
+            (expect cider-repl-input-history :to-equal '("(+ 1 2)")))
+        (delete-directory dir t)))))
+
 ;;; cider-repl--history-write tests
 ;; Tests for graceful degradation when history file cannot be written.
 ;; Contracts: file-writable-p check, parent directory existence check,
