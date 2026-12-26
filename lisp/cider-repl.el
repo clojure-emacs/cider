@@ -2064,21 +2064,40 @@ It does not yet set the input history."
    (lambda (dir) (and dir (not (tramp-tramp-file-p dir))))
    (list nrepl-project-dir (cider-project-dir) default-directory)))
 
+(defvar-local cider-repl--unsaved-histories nil
+  "Histories kept by filename when a REPL type switch could not save them.")
+
 (defun cider-repl--load-history-file ()
   "Load the configured history file and arrange to save it on exit."
-  (condition-case nil
-      ;; TODO: probably need to set cider-repl-input-history-position as
-      ;; well. In a fresh connection the newest item in the list is
-      ;; currently not available.  After sending one input, everything
-      ;; seems to work.
-      (setq
-       cider-repl-input-history
-       (cider-repl--history-read cider-repl-history-file))
+  (condition-case err
+      (let* ((pending (assoc cider-repl-history-file cider-repl--unsaved-histories))
+             (history (if pending
+                          (cdr pending)
+                        (when (and (file-exists-p cider-repl-history-file)
+                                   (not (file-readable-p cider-repl-history-file)))
+                          (error "History file is not readable"))
+                        (cider-repl--history-read cider-repl-history-file))))
+        (unless (and (proper-list-p history) (seq-every-p #'stringp history))
+          (error "Expected a list of history strings"))
+        (setq cider-repl-input-history history)
+        (when pending
+          (setq cider-repl--unsaved-histories (delq pending cider-repl--unsaved-histories)))
+        (add-hook 'kill-buffer-hook #'cider-repl-history-just-save t t)
+        (add-hook 'kill-emacs-hook #'cider-repl-history-save-all))
     (error
-     (message
-      "Malformed cider-repl-history-file: %s" cider-repl-history-file)))
-  (add-hook 'kill-buffer-hook #'cider-repl-history-just-save t t)
-  (add-hook 'kill-emacs-hook #'cider-repl-history-save-all))
+     (message "Cannot load history from %s: %s"
+              cider-repl-history-file (error-message-string err))
+     ;; A previous load may already have installed the automatic save hooks.
+     (setq-local cider-repl-history-file nil))))
+
+(defun cider-repl--try-save-history (filename history)
+  "Save HISTORY to FILENAME, returning nil with a warning on failure."
+  (condition-case err
+      (let ((cider-repl-input-history history))
+        (cider-repl--history-write filename))
+    (error
+     (message "Cannot save history to %s: %s" filename (error-message-string err))
+     nil)))
 
 (defun cider-repl--switch-history ()
   "Select the history file for the current project and REPL type."
@@ -2088,8 +2107,11 @@ It does not yet set the input history."
          (dir (and name (cider-repl--find-dir-for-history)))
          (file (and dir (expand-file-name name dir))))
     (unless (equal file cider-repl-history-file)
-      (when cider-repl-history-file
-        (cider-repl-history-just-save))
+      (when (and cider-repl-history-file
+                 (not (cider-repl--try-save-history cider-repl-history-file
+                                                    cider-repl-input-history)))
+        (push (cons cider-repl-history-file cider-repl-input-history)
+              cider-repl--unsaved-histories))
       (setq-local cider-repl-history-file file
                   cider-repl-input-history nil
                   cider-repl-input-history-position -1
@@ -2123,7 +2145,7 @@ The value of `cider-repl-input-history' is set by this function."
       (cider-repl--load-history-file))))
 
 (defun cider-repl--history-write (filename)
-  "Write history to FILENAME.
+  "Write history to FILENAME and return non-nil if it was written.
 Currently coding system for writing the contents is hardwired to
 utf-8-unix."
   (let* ((end (min (length cider-repl-input-history) cider-repl-history-size))
@@ -2138,10 +2160,12 @@ utf-8-unix."
           (insert ";; -*- coding: utf-8-unix -*-\n")
           (insert ";; Automatically written history of CIDER REPL session\n")
           (insert ";; Edit at your own risk\n\n")
-          (prin1 (mapcar #'substring-no-properties hist) (current-buffer)))))
+          (prin1 (mapcar #'substring-no-properties hist) (current-buffer))))
+      t)
      ((not (file-directory-p (file-name-directory filename)))
       (message "Warning: Cannot write history file, directory does not exist: %s"
-               (file-name-directory filename)))
+               (file-name-directory filename))
+      nil)
      (t
       (error "History file not writable: %s" filename)))))
 
@@ -2157,7 +2181,10 @@ FILENAME defaults to the value of `cider-repl-history-file'."
 This function is meant to be used in hooks to avoid lambda
 constructs."
   (when (stringp cider-repl-history-file)
-    (cider-repl-history-save cider-repl-history-file)))
+    (cider-repl-history-save cider-repl-history-file))
+  (dolist (entry cider-repl--unsaved-histories)
+    (when (cider-repl--try-save-history (car entry) (cdr entry))
+      (setq cider-repl--unsaved-histories (delq entry cider-repl--unsaved-histories)))))
 
 (defun cider-repl-history-save-all ()
   "Save all histories."
