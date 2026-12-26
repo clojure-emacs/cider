@@ -548,6 +548,64 @@ PROPERTY should be a symbol of either 'text, 'ansi-context or
                 (expect (buffer-string) :to-equal contents)))
           (delete-directory dir t)))))
 
+  (describe "saving input in an active REPL"
+    :var (dir file repl)
+    (before-each
+      (setq dir (make-temp-file "cider-history" t)
+            file (expand-file-name ".cider-history-clj" dir)
+            repl (generate-new-buffer " *active-history*"))
+      (with-current-buffer repl
+        (setq-local default-directory (file-name-as-directory dir)
+                    nrepl-project-dir dir
+                    cider-repl-history-file 'per-project-and-type)
+        (let ((kill-emacs-hook nil))
+          (cider-repl-history-load)
+          (cider-set-repl-type 'clj))))
+    (after-each
+      (when (buffer-live-p repl)
+        (with-current-buffer repl
+          (remove-hook 'kill-buffer-hook #'cider-repl--save-history-on-kill t)
+          (kill-buffer)))
+      (delete-directory dir t))
+
+    (it "preserves new input across repeated failures to read a type's history"
+      (with-current-buffer repl
+        (let ((cljs (expand-file-name ".cider-history-cljs" dir)))
+          (with-temp-file cljs (insert "(1)"))
+          (cider-set-repl-type 'cljs)
+          (cider-repl--add-to-input-history "js/window")
+          (cider-set-repl-type 'clj)
+          (expect cider-repl-input-history :to-be nil)
+          (cider-set-repl-type 'cljs)
+          (cider-repl--add-to-input-history "js/document")
+          (expect (kill-buffer repl) :to-throw)
+          (expect (cider-repl--history-read cljs) :to-equal '(1))
+          (with-temp-file cljs (insert "(\"old\")"))
+          (cider-set-repl-type 'clj)
+          (cider-set-repl-type 'cljs)
+          (expect cider-repl-input-history :to-equal '("js/document" "js/window" "old"))
+          (expect (cider-repl-history-just-save) :to-be-truthy)
+          (expect (cider-repl--history-read cljs) :to-equal cider-repl-input-history))))
+
+    (it "recognizes an explicit save through a relative name on retry"
+      (with-current-buffer repl
+        (cider-repl--add-to-input-history "p")
+        (cider-repl-history-save "./.cider-history-clj")
+        (cider-repl--add-to-input-history "q")
+        (cl-letf (((symbol-function 'cider-repl--history-write) #'ignore))
+          (cider-set-repl-type 'cljs))
+        (cider-repl-history-just-save)
+        (expect (cider-repl--history-read file) :to-equal '("q" "p"))))
+
+    (it "keeps the buffer alive when only the active save fails"
+      (with-current-buffer repl
+        (cider-repl--add-to-input-history "active")
+        (cl-letf (((symbol-function 'cider-repl--history-write) #'ignore))
+          (expect (kill-buffer repl) :to-throw))
+        (expect (buffer-live-p repl) :to-be-truthy)
+        (expect (kill-buffer repl) :to-be-truthy))
+      (expect (cider-repl--history-read file) :to-equal '("active"))))
+
   (describe "when a type switch leaves a history pending"
     :var (dir file repl)
     (before-each
