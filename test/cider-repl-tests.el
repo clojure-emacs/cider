@@ -501,6 +501,293 @@ PROPERTY should be a symbol of either 'text, 'ansi-context or
     (expect 'nrepl--eval-request :to-have-been-called-with
             (cdr (assoc 'cljs cider-repl-require-repl-utils-code)) "user")))
 
+(describe "cider-repl-history-file per-project-and-type"
+  (before-each
+    (spy-on 'cider--gather-connect-params)
+    (spy-on 'nrepl-repl-buffer-name :and-return-value " *cider-test-history*"))
+
+  (it "waits for the connection type and restores each history when it changes"
+    (let ((dir (make-temp-file "cider-history" t))
+          (kill-emacs-hook nil))
+      (unwind-protect
+          (with-temp-buffer
+            (setq-local nrepl-project-dir dir
+                        cider-repl-history-file 'per-project-and-type)
+            (cider-repl-history-load)
+            (expect cider-repl-history-file :to-be nil)
+            (cider-set-repl-type 'clj)
+            (expect cider-repl-history-file :to-equal (expand-file-name ".cider-history-clj" dir))
+            (cider-repl--add-to-input-history "(+ 1 2)")
+            (cider-set-repl-type 'cljs)
+            (expect cider-repl-input-history :to-be nil)
+            (cider-repl--add-to-input-history "js/window")
+            (cider-set-repl-type 'clj)
+            (expect cider-repl-input-history :to-equal '("(+ 1 2)"))
+            (expect (cider-repl--history-read (expand-file-name ".cider-history-cljs" dir))
+                    :to-equal '("js/window")))
+        (delete-directory dir t))))
+
+  (it "does not replace malformed or non-string histories on automatic save"
+    (dolist (contents '("(" "(1)" "(\"entry\" . \"tail\")"))
+      (let* ((dir (make-temp-file "cider-history" t))
+             (file (expand-file-name ".cider-history-cljs" dir))
+             (kill-emacs-hook nil))
+        (unwind-protect
+            (progn
+              (with-temp-file file (insert contents))
+              (with-temp-buffer
+                (setq-local nrepl-project-dir dir
+                            cider-repl-history-file 'per-project-and-type)
+                (cider-repl-history-load)
+                (cider-set-repl-type 'clj)
+                (cider-set-repl-type 'cljs)
+                (expect cider-repl-history-file :to-be nil)
+                (cider-repl-history-just-save))
+              (with-temp-buffer
+                (insert-file-contents file)
+                (expect (buffer-string) :to-equal contents)))
+          (delete-directory dir t)))))
+
+  (describe "saving input in an active REPL"
+    :var (dir file repl)
+    (before-each
+      (setq dir (make-temp-file "cider-history" t)
+            file (expand-file-name ".cider-history-clj" dir)
+            repl (generate-new-buffer " *active-history*"))
+      (with-current-buffer repl
+        (setq-local default-directory (file-name-as-directory dir)
+                    nrepl-project-dir dir
+                    cider-repl-history-file 'per-project-and-type)
+        (let ((kill-emacs-hook nil))
+          (cider-repl-history-load)
+          (cider-set-repl-type 'clj))))
+    (after-each
+      (when (buffer-live-p repl)
+        (with-current-buffer repl
+          (remove-hook 'kill-buffer-hook #'cider-repl--save-history-on-kill t)
+          (kill-buffer)))
+      (delete-directory dir t))
+
+    (it "preserves new input across repeated failures to read a type's history"
+      (with-current-buffer repl
+        (let ((cljs (expand-file-name ".cider-history-cljs" dir)))
+          (with-temp-file cljs (insert "(1)"))
+          (cider-set-repl-type 'cljs)
+          (cider-repl--add-to-input-history "js/window")
+          (cider-set-repl-type 'clj)
+          (expect cider-repl-input-history :to-be nil)
+          (cider-set-repl-type 'cljs)
+          (cider-repl--add-to-input-history "js/document")
+          (expect (kill-buffer repl) :to-throw)
+          (expect (cider-repl--history-read cljs) :to-equal '(1))
+          (with-temp-file cljs (insert "(\"old\")"))
+          (cider-set-repl-type 'clj)
+          (cider-set-repl-type 'cljs)
+          (expect cider-repl-input-history :to-equal '("js/document" "js/window" "old"))
+          (expect (cider-repl-history-just-save) :to-be-truthy)
+          (expect (cider-repl--history-read cljs) :to-equal cider-repl-input-history))))
+
+    (it "recognizes an explicit save through a relative name on retry"
+      (with-current-buffer repl
+        (cider-repl--add-to-input-history "p")
+        (cider-repl-history-save "./.cider-history-clj")
+        (cider-repl--add-to-input-history "q")
+        (cl-letf (((symbol-function 'cider-repl--history-write) #'ignore))
+          (cider-set-repl-type 'cljs))
+        (cider-repl-history-just-save)
+        (expect (cider-repl--history-read file) :to-equal '("q" "p"))))
+
+    (it "keeps the buffer alive when only the active save fails"
+      (with-current-buffer repl
+        (cider-repl--add-to-input-history "active")
+        (cl-letf (((symbol-function 'cider-repl--history-write) #'ignore))
+          (expect (kill-buffer repl) :to-throw))
+        (expect (buffer-live-p repl) :to-be-truthy)
+        (expect (kill-buffer repl) :to-be-truthy))
+      (expect (cider-repl--history-read file) :to-equal '("active"))))
+
+  (describe "when a type switch leaves a history pending"
+    :var (dir file repl)
+    (before-each
+      (setq dir (make-temp-file "cider-history" t)
+            file (expand-file-name ".cider-history-clj" dir)
+            repl (generate-new-buffer " *pending-history*"))
+      (with-temp-file file (prin1 '("shared") (current-buffer)))
+      (with-current-buffer repl
+        (setq-local default-directory (file-name-as-directory dir)
+                    nrepl-project-dir dir
+                    cider-repl-history-file 'per-project-and-type)
+        (let ((kill-emacs-hook nil))
+          (cider-repl-history-load)
+          (cider-set-repl-type 'clj)
+          (cider-repl--add-to-input-history "pending")
+          (cl-letf (((symbol-function 'cider-repl--history-write) #'ignore))
+            (cider-set-repl-type 'cljs)))))
+    (after-each
+      (when (buffer-live-p repl)
+        (with-current-buffer repl
+          (remove-hook 'kill-buffer-hook #'cider-repl--save-history-on-kill t)
+          (kill-buffer)))
+      (delete-directory dir t))
+
+    (it "restores pending input when loading the same file by a relative path"
+      (with-current-buffer repl
+        (let ((kill-emacs-hook nil))
+          (cider-repl-history-load "./.cider-history-clj"))
+        (cider-repl--add-to-input-history "new")
+        (cider-repl-history-just-save)
+        (expect (cider-repl--history-read file) :to-equal '("new" "pending" "shared"))))
+
+    (it "retries pending history even if the active path names a directory"
+      (with-current-buffer repl
+        (setq-local cider-repl-history-file (file-name-as-directory dir))
+        (cider-repl-history-just-save)
+        (expect (cider-repl--history-read file) :to-equal '("pending" "shared"))))
+
+    (it "saves later REPLs and retries pending input after an active save fails"
+      (with-current-buffer repl
+        (setq-local major-mode 'cider-repl-mode))
+      (with-temp-buffer
+        (let ((first (current-buffer))
+              (write (symbol-function 'cider-repl--history-write)))
+          (setq-local major-mode 'cider-repl-mode
+                      cider-repl-history-file (expand-file-name "read-only" dir))
+          (cl-letf (((symbol-function 'buffer-list) (lambda (&rest _) (list first repl)))
+                    ((symbol-function 'cider-repl--history-write)
+                     (lambda (filename)
+                       (if (eq first (current-buffer))
+                           (error "Read-only file")
+                         (funcall write filename)))))
+            (cider-repl-history-save-all))))
+      (expect (file-exists-p (expand-file-name ".cider-history-cljs" dir)) :to-be-truthy)
+      (expect (cider-repl--history-read file) :to-equal '("pending" "shared")))
+
+    (it "keeps independent identical commands when the original history rolled out"
+      (let ((cider-repl-history-size 3)
+            (kill-emacs-hook nil))
+        (with-current-buffer repl
+          (cider-set-repl-type 'clj)
+          (cider-repl--add-to-input-history "b")
+          (cider-repl--add-to-input-history "p")
+          (cl-letf (((symbol-function 'cider-repl--history-write) #'ignore))
+            (cider-set-repl-type 'cljs))
+          (with-temp-file file (prin1 '("z" "n" "b") (current-buffer)))
+          (cider-repl-history-just-save)
+          (expect (cider-repl--history-read file) :to-equal '("z" "n" "b")))))
+
+    (it "keeps the buffer alive if a save fails during a kill"
+      (with-current-buffer repl
+        (cider-repl--add-to-input-history "active")
+        (cl-letf (((symbol-function 'cider-repl--history-write) #'ignore))
+          (expect (kill-buffer repl) :to-throw))
+        (expect (buffer-live-p repl) :to-be-truthy)
+        (cider-repl-history-just-save)
+        (expect (cider-repl--history-read cider-repl-history-file) :to-equal '("active"))
+        (expect (cider-repl--history-read file) :to-equal '("pending" "shared"))))
+
+    (it "keeps pending input when a later save truncated the shared history"
+      (with-current-buffer repl
+        (let ((cider-repl-history-size 2))
+          (setq cider-repl--unsaved-histories (list (list file '("p" "b" "a") '("b" "a"))))
+          (with-temp-file file (prin1 '("n" "b") (current-buffer)))
+          (cider-repl-history-just-save)
+          (expect (cider-repl--history-read file) :to-equal '("n" "p"))
+          (expect cider-repl--unsaved-histories :to-be nil))))
+
+    (it "preserves repeated inputs before and after the overlap"
+      (let ((cider-repl-history-size 3))
+        (expect (cider-repl--recover-history '("again" "n" "b") '("again" "b" "a") '("b" "a"))
+                :to-equal '("again" "n" "again" "b" "a"))))
+
+    (it "keeps entries saved by another REPL before a retry"
+      (with-current-buffer repl
+        (with-temp-file file (prin1 '("new" "shared") (current-buffer)))
+        (cider-repl-history-just-save)
+        (expect (cider-repl--history-read file) :to-equal '("new" "pending" "shared"))))
+
+    (it "leaves invalid contents intact and retries after repair"
+      (with-current-buffer repl
+        (with-temp-file file (insert "(1)"))
+        (cider-repl-history-just-save)
+        (expect (cider-repl--history-read file) :to-equal '(1))
+        (with-temp-file file (insert "nil"))
+        (cider-repl-history-just-save)
+        (expect (cider-repl--history-read file) :to-equal '("pending" "shared")))))
+
+  (it "keeps unsaved input separate if writing the old history signals"
+    (let ((dir (make-temp-file "cider-history" t))
+          (kill-emacs-hook nil))
+      (unwind-protect
+          (with-temp-buffer
+            (setq-local nrepl-project-dir dir
+                        cider-repl-history-file 'per-project-and-type)
+            (cider-repl-history-load)
+            (cider-set-repl-type 'clj)
+            (cider-repl--add-to-input-history "clj-only")
+            (cl-letf (((symbol-function 'cider-repl--history-write)
+                       (lambda (_) (error "Read-only file"))))
+              (cider-set-repl-type 'cljs))
+            (expect cider-repl-history-file :to-equal (expand-file-name ".cider-history-cljs" dir))
+            (expect cider-repl-input-history :to-be nil)
+            (cider-repl--add-to-input-history "cljs-only")
+            (cider-set-repl-type 'clj)
+            (expect cider-repl-input-history :to-equal '("clj-only"))
+            (expect (cider-repl--history-read (expand-file-name ".cider-history-cljs" dir))
+                    :to-equal '("cljs-only")))
+        (delete-directory dir t))))
+
+  (it "retains history if the directory disappears while switching types"
+    (let ((dir (make-temp-file "cider-history" t))
+          (kill-emacs-hook nil))
+      (unwind-protect
+          (with-temp-buffer
+            (setq-local nrepl-project-dir dir
+                        cider-repl-history-file 'per-project-and-type)
+            (cider-repl-history-load)
+            (cider-set-repl-type 'clj)
+            (cider-repl--add-to-input-history "(inc 1)")
+            (delete-directory dir)
+            (cider-set-repl-type 'cljs)
+            (expect cider-repl-input-history :to-be nil)
+            (make-directory dir)
+            (cider-repl-history-just-save)
+            (expect (cider-repl--history-read (expand-file-name ".cider-history-clj" dir))
+                    :to-equal '("(inc 1)"))
+            (cider-set-repl-type 'clj)
+            (expect cider-repl-input-history :to-equal '("(inc 1)")))
+        (delete-directory dir t))))
+
+  (it "saves a typed REPL while another is still waiting for its type"
+    (let ((dir (make-temp-file "cider-history" t))
+          (kill-emacs-hook nil)
+          (cider-repl-history-file 'per-project-and-type))
+      (unwind-protect
+          (with-temp-buffer
+            (cider-repl-mode)
+            (expect cider-repl-history-file :to-be nil)
+            (with-temp-buffer
+              (cider-repl-mode)
+              (setq-local nrepl-project-dir dir)
+              (cider-set-repl-type 'clj)
+              (cider-repl--add-to-input-history "typed")
+              (cider-repl-history-save-all)
+              (expect (cider-repl--history-read cider-repl-history-file)
+                      :to-equal '("typed"))))
+        (delete-directory dir t))))
+
+  (it "leaves the shared per-project file alone when the type changes"
+    (let ((dir (make-temp-file "cider-history" t))
+          (kill-emacs-hook nil))
+      (unwind-protect
+          (with-temp-buffer
+            (setq-local nrepl-project-dir dir cider-repl-history-file 'per-project)
+            (cider-repl-history-load)
+            (cider-repl--add-to-input-history "(+ 1 2)")
+            (cider-set-repl-type 'cljs)
+            (expect cider-repl-history-file :to-equal (expand-file-name ".cider-history" dir))
+            (expect cider-repl-input-history :to-equal '("(+ 1 2)")))
+        (delete-directory dir t)))))
+
 ;;; cider-repl--history-write tests
 ;; Tests for graceful degradation when history file cannot be written.
 ;; Contracts: file-writable-p check, parent directory existence check,

@@ -2035,9 +2035,11 @@ If USE-CURRENT-INPUT is non-nil, use the current input."
   "File to save the persistent REPL history to.
 If this is set to a path the history will be global to all projects.  If this is
 set to `per-project', the history will be stored in a file (.cider-history) at
-the root of each project."
+the root of each project.  Set it to `per-project-and-type' to keep
+separate .cider-history-clj and .cider-history-cljs files there."
   :type '(choice (const :tag "Don't save the history" nil)
                  (const :tag "A file in each project" per-project)
+                 (const :tag "A file per project and REPL type" per-project-and-type)
                  (file :tag "A file for all projects"))
   :package-version '(cider . "0.4.0"))
 
@@ -2062,6 +2064,124 @@ It does not yet set the input history."
    (lambda (dir) (and dir (not (tramp-tramp-file-p dir))))
    (list nrepl-project-dir (cider-project-dir) default-directory)))
 
+(defvar-local cider-repl--history-baseline nil
+  "Entries last loaded from or saved to the active history file.")
+
+(defvar-local cider-repl--unsaved-histories nil
+  "Lists of (filename history baseline) retained after a failed type switch.")
+
+(defun cider-repl--read-valid-history (filename)
+  "Read FILENAME, signaling an error for invalid history."
+  (when (and (file-exists-p filename) (not (file-readable-p filename)))
+    (error "History file is not readable"))
+  (let ((history (cider-repl--history-read filename)))
+    (unless (and (proper-list-p history) (seq-every-p #'stringp history))
+      (error "Expected a list of history strings"))
+    history))
+
+(defun cider-repl--recover-history (history pending baseline)
+  "Merge disk HISTORY with PENDING entries derived from BASELINE.
+Only entries in the shared baseline can overlap.  Identical new input
+from two REPLs represents independent submissions."
+  (if (eq baseline :unread)
+      ;; These commands were entered after the load failed.  Keep them
+      ;; ahead of the contents recovered from the repaired file.
+      (append pending history)
+    (let ((disk (reverse history))
+          (saved (reverse baseline)))
+      ;; A full file may have dropped the oldest entries.
+      (when (and disk (= (length history) cider-repl-history-size))
+        (setq saved (member (car disk) saved)))
+      (while (and disk saved (equal (car disk) (car saved)))
+        (pop disk)
+        (pop saved))
+      (nconc (nreverse disk) pending))))
+
+(defvar-local cider-repl--unread-history-file nil
+  "Destination of input entered after a type-specific history failed to load.")
+
+(defun cider-repl--same-history-file-p (a b)
+  "Return non-nil when A and B name the same history file."
+  (and (stringp a) (stringp b)
+       (or (equal (expand-file-name a) (expand-file-name b))
+           (file-equal-p a b))))
+
+(defun cider-repl--load-history-file ()
+  "Load the configured history file and arrange to save it on exit."
+  (setq cider-repl--unread-history-file nil)
+  (condition-case err
+      (let ((pending (assoc cider-repl-history-file cider-repl--unsaved-histories
+                            #'cider-repl--same-history-file-p)))
+        (setq cider-repl--history-baseline (cider-repl--read-valid-history cider-repl-history-file)
+              cider-repl-input-history
+              (if pending
+                  (cider-repl--recover-history cider-repl--history-baseline
+                                               (nth 1 pending) (nth 2 pending))
+                cider-repl--history-baseline))
+        (when pending
+          (setq cider-repl--unsaved-histories (delq pending cider-repl--unsaved-histories))))
+    (error
+     (message "Cannot load history from %s: %s"
+              cider-repl-history-file (error-message-string err))
+     ;; Never use an unread destination for an unconditional write.
+     (when (memq #'cider-repl--switch-history cider-repl-type-changed-hook)
+       (setq cider-repl--unread-history-file cider-repl-history-file))
+     (setq-local cider-repl-history-file nil)))
+  (when (or cider-repl-history-file cider-repl--unread-history-file)
+    (add-hook 'kill-buffer-hook #'cider-repl--save-history-on-kill t t)
+    (add-hook 'kill-emacs-hook #'cider-repl-history-save-all)))
+
+(cl-defun cider-repl--try-save-history (filename history &optional (baseline nil retry))
+  "Save HISTORY to FILENAME, returning nil with a warning on failure.
+With BASELINE, retry a snapshot and keep newer entries from other REPLs."
+  (condition-case err
+      (let ((cider-repl-input-history
+             (if retry
+                 (cider-repl--recover-history (cider-repl--read-valid-history filename)
+                                              history baseline)
+               history)))
+        (cider-repl--history-write filename))
+    (error
+     (message "Cannot save history to %s: %s" filename (error-message-string err))
+     nil)))
+
+(defun cider-repl--save-active-history ()
+  "Retry an unread file before saving any new input to it."
+  (when (and cider-repl--unread-history-file cider-repl-input-history)
+    (let ((input cider-repl-input-history))
+      (setq cider-repl-history-file cider-repl--unread-history-file)
+      (cider-repl--load-history-file)
+      (when cider-repl-history-file
+        (setq cider-repl-input-history (append input cider-repl-input-history)))))
+  (if (stringp cider-repl-history-file)
+      (cider-repl--try-save-history cider-repl-history-file cider-repl-input-history)
+    (not (and cider-repl--unread-history-file cider-repl-input-history))))
+
+(defun cider-repl--switch-history ()
+  "Select the history file for the current project and REPL type."
+  (let* ((name (pcase cider-repl-type
+                 ('clj ".cider-history-clj")
+                 ('cljs ".cider-history-cljs")))
+         (dir (and name (cider-repl--find-dir-for-history)))
+         (file (and dir (expand-file-name name dir))))
+    (unless (equal file (or cider-repl-history-file cider-repl--unread-history-file))
+      (unless (cider-repl--save-active-history)
+        (let* ((path (expand-file-name (or cider-repl-history-file cider-repl--unread-history-file)))
+               (pending (assoc path cider-repl--unsaved-histories #'cider-repl--same-history-file-p)))
+          (if pending
+              (setf (nth 1 pending) (append cider-repl-input-history (nth 1 pending)))
+            (push (list path cider-repl-input-history
+                        (if cider-repl--unread-history-file :unread cider-repl--history-baseline))
+                  cider-repl--unsaved-histories))))
+      (setq-local cider-repl-history-file file
+                  cider-repl--unread-history-file nil
+                  cider-repl--history-baseline nil
+                  cider-repl-input-history nil
+                  cider-repl-input-history-position -1
+                  cider-repl-history-pattern nil)
+      (when file
+        (cider-repl--load-history-file)))))
+
 (defun cider-repl-history-load (&optional filename)
   "Load history from FILENAME into current session.
 FILENAME defaults to the value of `cider-repl-history-file' but user
@@ -2069,30 +2189,26 @@ defined filenames can be used to read special history files.
 
 The value of `cider-repl-input-history' is set by this function."
   (interactive (list (cider-repl--history-read-filename)))
-  (cond
-   (filename (setq cider-repl-history-file filename))
-   ((equal 'per-project cider-repl-history-file)
-    (make-local-variable 'cider-repl-input-history)
-    (when-let* ((dir (cider-repl--find-dir-for-history)))
-      (setq-local
-       cider-repl-history-file (expand-file-name ".cider-history" dir)))))
-  (when cider-repl-history-file
-    (condition-case nil
-        ;; TODO: probably need to set cider-repl-input-history-position as
-        ;; well. In a fresh connection the newest item in the list is
-        ;; currently not available.  After sending one input, everything
-        ;; seems to work.
-        (setq
-         cider-repl-input-history
-         (cider-repl--history-read cider-repl-history-file))
-      (error
-       (message
-        "Malformed cider-repl-history-file: %s" cider-repl-history-file)))
-    (add-hook 'kill-buffer-hook #'cider-repl-history-just-save t t)
-    (add-hook 'kill-emacs-hook #'cider-repl-history-save-all)))
+  (if (and (not filename) (eq cider-repl-history-file 'per-project-and-type))
+      (progn
+        ;; REPL mode starts before the connection has supplied its type.
+        (setq-local cider-repl-history-file nil
+                    cider-repl-input-history nil)
+        (add-hook 'cider-repl-type-changed-hook #'cider-repl--switch-history nil t)
+        (cider-repl--switch-history))
+    (cond
+     (filename
+      (remove-hook 'cider-repl-type-changed-hook #'cider-repl--switch-history t)
+      (setq cider-repl-history-file filename))
+     ((eq cider-repl-history-file 'per-project)
+      (make-local-variable 'cider-repl-input-history)
+      (when-let* ((dir (cider-repl--find-dir-for-history)))
+        (setq-local cider-repl-history-file (expand-file-name ".cider-history" dir)))))
+    (when (stringp cider-repl-history-file)
+      (cider-repl--load-history-file))))
 
 (defun cider-repl--history-write (filename)
-  "Write history to FILENAME.
+  "Write history to FILENAME and return non-nil if it was written.
 Currently coding system for writing the contents is hardwired to
 utf-8-unix."
   (let* ((end (min (length cider-repl-input-history) cider-repl-history-size))
@@ -2107,10 +2223,14 @@ utf-8-unix."
           (insert ";; -*- coding: utf-8-unix -*-\n")
           (insert ";; Automatically written history of CIDER REPL session\n")
           (insert ";; Edit at your own risk\n\n")
-          (prin1 (mapcar #'substring-no-properties hist) (current-buffer)))))
+          (prin1 (mapcar #'substring-no-properties hist) (current-buffer))))
+      (when (cider-repl--same-history-file-p filename cider-repl-history-file)
+        (setq cider-repl--history-baseline hist))
+      t)
      ((not (file-directory-p (file-name-directory filename)))
       (message "Warning: Cannot write history file, directory does not exist: %s"
-               (file-name-directory filename)))
+               (file-name-directory filename))
+      nil)
      (t
       (error "History file not writable: %s" filename)))))
 
@@ -2122,10 +2242,18 @@ FILENAME defaults to the value of `cider-repl-history-file'."
     (cider-repl--history-write file)))
 
 (defun cider-repl-history-just-save ()
-  "Just save the history to `cider-repl-history-file'.
-This function is meant to be used in hooks to avoid lambda
-constructs."
-  (cider-repl-history-save cider-repl-history-file))
+  "Save active and pending histories, returning non-nil on success."
+  (let ((saved (cider-repl--save-active-history)))
+    (dolist (entry cider-repl--unsaved-histories)
+      (when (apply #'cider-repl--try-save-history entry)
+        (setq cider-repl--unsaved-histories (delq entry cider-repl--unsaved-histories))))
+    (and saved (null cider-repl--unsaved-histories))))
+
+(defun cider-repl--save-history-on-kill ()
+  "Keep the REPL buffer alive on failure to save input."
+  (unless (or (cider-repl-history-just-save)
+              (and (null cider-repl-input-history) (null cider-repl--unsaved-histories)))
+    (user-error "Could not save REPL history, keeping the buffer open for retry")))
 
 (defun cider-repl-history-save-all ()
   "Save all histories."

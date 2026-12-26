@@ -422,6 +422,9 @@ See `cider-set-eval-destination'."
          (next (or (car tail) (car cider-eval-destinations))))
     (cider-set-eval-destination next)))
 
+(defvar cider-repl-type-changed-hook nil
+  "Hook run when the REPL type is first set or changes.")
+
 (defun cider-set-repl-type (&optional type)
   "Set REPL TYPE to clj or cljs.
 Assume that the current buffer is a REPL."
@@ -441,7 +444,8 @@ Assume that the current buffer is a REPL."
         (rename-buffer (nrepl-repl-buffer-name params))
         (when (and nrepl-log-messages nrepl-messages-buffer)
           (with-current-buffer nrepl-messages-buffer
-            (rename-buffer (nrepl-messages-buffer-name params))))))))
+            (rename-buffer (nrepl-messages-buffer-name params)))))
+      (run-hooks 'cider-repl-type-changed-hook))))
 
 
 ;;; Connection Name Formatting

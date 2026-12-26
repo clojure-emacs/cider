@@ -31,6 +31,22 @@
 
 ;; Please, for each `describe', ensure there's an `it' block, so that its execution is visible in CI.
 
+(describe "cider-set-repl-type"
+  (it "notifies hooks after updating the type and buffer name, only on changes"
+    (with-temp-buffer
+      (let ((nrepl-log-messages nil)
+            (seen nil))
+        (spy-on 'cider--gather-connect-params)
+        (spy-on 'nrepl-repl-buffer-name :and-call-fake
+                (lambda (_) (format " *test-%s*" cider-repl-type)))
+        (add-hook 'cider-repl-type-changed-hook
+                  (lambda () (push (list cider-repl-type (buffer-name)) seen))
+                  nil t)
+        (cider-set-repl-type 'clj)
+        (cider-set-repl-type 'clj)
+        (cider-set-repl-type 'cljs)
+        (expect (nreverse seen) :to-equal '((clj " *test-clj*") (cljs " *test-cljs*")))))))
+
 (describe "cider-repl-type-for-buffer"
   (it "honors a buffer-local cider-repl-type-override"
     (with-temp-buffer
