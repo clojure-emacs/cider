@@ -2080,6 +2080,10 @@ It does not yet set the input history."
       ;; ahead of the pending entries, retaining repeated inputs within each.
       (let ((disk (reverse history))
             (saved (reverse pending)))
+        ;; A full file may have dropped the oldest entries.  Align the
+        ;; oldest surviving input before comparing consecutive entries.
+        (when (and disk (= (length history) cider-repl-history-size))
+          (setq saved (member (car disk) saved)))
         (while (and disk saved (equal (car disk) (car saved)))
           (pop disk)
           (pop saved))
@@ -2195,12 +2199,11 @@ FILENAME defaults to the value of `cider-repl-history-file'."
   "Just save the history to `cider-repl-history-file'.
 This function is meant to be used in hooks to avoid lambda
 constructs."
-  (unwind-protect
-      (when (stringp cider-repl-history-file)
-        (cider-repl-history-save cider-repl-history-file))
-    (dolist (entry cider-repl--unsaved-histories)
-      (when (cider-repl--try-save-history (car entry) (cdr entry) t)
-        (setq cider-repl--unsaved-histories (delq entry cider-repl--unsaved-histories))))))
+  (when (stringp cider-repl-history-file)
+    (cider-repl--try-save-history cider-repl-history-file cider-repl-input-history))
+  (dolist (entry cider-repl--unsaved-histories)
+    (when (cider-repl--try-save-history (car entry) (cdr entry) t)
+      (setq cider-repl--unsaved-histories (delq entry cider-repl--unsaved-histories)))))
 
 (defun cider-repl-history-save-all ()
   "Save all histories."

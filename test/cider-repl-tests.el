@@ -579,12 +579,44 @@ PROPERTY should be a symbol of either 'text, 'ansi-context or
         (cider-repl-history-just-save)
         (expect (cider-repl--history-read file) :to-equal '("new" "pending" "shared"))))
 
-    (it "retries an old save even when the active history cannot be written"
+    (it "retries pending history even if the active path names a directory"
       (with-current-buffer repl
-        (cl-letf (((symbol-function 'cider-repl-history-save)
-                   (lambda (_) (error "Read-only file"))))
-          (expect (cider-repl-history-just-save) :to-throw))
+        (setq-local cider-repl-history-file (file-name-as-directory dir))
+        (cider-repl-history-just-save)
         (expect (cider-repl--history-read file) :to-equal '("pending" "shared"))))
+
+    (it "saves later REPLs and retries pending input after an active save fails"
+      (with-current-buffer repl
+        (setq-local major-mode 'cider-repl-mode))
+      (with-temp-buffer
+        (let ((first (current-buffer))
+              (write (symbol-function 'cider-repl--history-write)))
+          (setq-local major-mode 'cider-repl-mode
+                      cider-repl-history-file (expand-file-name "read-only" dir))
+          (cl-letf (((symbol-function 'buffer-list) (lambda (&rest _) (list first repl)))
+                    ((symbol-function 'cider-repl--history-write)
+                     (lambda (filename)
+                       (if (eq first (current-buffer))
+                           (error "Read-only file")
+                         (funcall write filename)))))
+            (cider-repl-history-save-all))))
+      (expect (file-exists-p (expand-file-name ".cider-history-cljs" dir)) :to-be-truthy)
+      (expect (cider-repl--history-read file) :to-equal '("pending" "shared")))
+
+    (it "keeps pending input when a later save truncated the shared history"
+      (with-current-buffer repl
+        (let ((cider-repl-history-size 2))
+          (setq cider-repl--unsaved-histories (list (cons file '("p" "b" "a"))))
+          (with-temp-file file (prin1 '("n" "b") (current-buffer)))
+          (cider-repl-history-just-save)
+          (expect (cider-repl--history-read file) :to-equal '("n" "p"))
+          (expect cider-repl--unsaved-histories :to-be nil))))
+
+    (it "preserves repeated inputs before and after the overlap"
+      (let ((cider-repl-history-size 3))
+        (with-temp-file file (prin1 '("again" "n" "b") (current-buffer)))
+        (expect (cider-repl--recover-history file '("again" "b" "a"))
+                :to-equal '("again" "n" "again" "b" "a"))))
 
     (it "keeps entries saved by another REPL before a retry"
       (with-current-buffer repl
