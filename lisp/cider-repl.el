@@ -2067,19 +2067,32 @@ It does not yet set the input history."
 (defvar-local cider-repl--unsaved-histories nil
   "Histories kept by filename when a REPL type switch could not save them.")
 
+(defun cider-repl--recover-history (filename pending)
+  "Read FILENAME and merge any PENDING history without repeating the shared tail."
+  (when (and (file-exists-p filename) (not (file-readable-p filename)))
+    (error "History file is not readable"))
+  (let ((history (cider-repl--history-read filename)))
+    (unless (and (proper-list-p history) (seq-every-p #'stringp history))
+      (error "Expected a list of history strings"))
+    (if (not pending)
+        history
+      ;; Both histories are newest first.  Keep later saves by other REPLs
+      ;; ahead of the pending entries, retaining repeated inputs within each.
+      (let ((disk (reverse history))
+            (saved (reverse pending)))
+        (while (and disk saved (equal (car disk) (car saved)))
+          (pop disk)
+          (pop saved))
+        (nconc (nreverse disk) pending)))))
+
 (defun cider-repl--load-history-file ()
   "Load the configured history file and arrange to save it on exit."
   (condition-case err
-      (let* ((pending (assoc cider-repl-history-file cider-repl--unsaved-histories))
-             (history (if pending
-                          (cdr pending)
-                        (when (and (file-exists-p cider-repl-history-file)
-                                   (not (file-readable-p cider-repl-history-file)))
-                          (error "History file is not readable"))
-                        (cider-repl--history-read cider-repl-history-file))))
-        (unless (and (proper-list-p history) (seq-every-p #'stringp history))
-          (error "Expected a list of history strings"))
-        (setq cider-repl-input-history history)
+      (let ((pending (assoc (expand-file-name cider-repl-history-file)
+                            cider-repl--unsaved-histories
+                            (lambda (a b) (or (equal a b) (file-equal-p a b))))))
+        (setq cider-repl-input-history
+              (cider-repl--recover-history cider-repl-history-file (cdr pending)))
         (when pending
           (setq cider-repl--unsaved-histories (delq pending cider-repl--unsaved-histories)))
         (add-hook 'kill-buffer-hook #'cider-repl-history-just-save t t)
@@ -2090,10 +2103,12 @@ It does not yet set the input history."
      ;; A previous load may already have installed the automatic save hooks.
      (setq-local cider-repl-history-file nil))))
 
-(defun cider-repl--try-save-history (filename history)
-  "Save HISTORY to FILENAME, returning nil with a warning on failure."
+(defun cider-repl--try-save-history (filename history &optional retry)
+  "Save HISTORY to FILENAME, returning nil with a warning on failure.
+On RETRY preserve newer entries saved to FILENAME by another REPL."
   (condition-case err
-      (let ((cider-repl-input-history history))
+      (let ((cider-repl-input-history
+             (if retry (cider-repl--recover-history filename history) history)))
         (cider-repl--history-write filename))
     (error
      (message "Cannot save history to %s: %s" filename (error-message-string err))
@@ -2110,7 +2125,7 @@ It does not yet set the input history."
       (when (and cider-repl-history-file
                  (not (cider-repl--try-save-history cider-repl-history-file
                                                     cider-repl-input-history)))
-        (push (cons cider-repl-history-file cider-repl-input-history)
+        (push (cons (expand-file-name cider-repl-history-file) cider-repl-input-history)
               cider-repl--unsaved-histories))
       (setq-local cider-repl-history-file file
                   cider-repl-input-history nil
@@ -2180,11 +2195,12 @@ FILENAME defaults to the value of `cider-repl-history-file'."
   "Just save the history to `cider-repl-history-file'.
 This function is meant to be used in hooks to avoid lambda
 constructs."
-  (when (stringp cider-repl-history-file)
-    (cider-repl-history-save cider-repl-history-file))
-  (dolist (entry cider-repl--unsaved-histories)
-    (when (cider-repl--try-save-history (car entry) (cdr entry))
-      (setq cider-repl--unsaved-histories (delq entry cider-repl--unsaved-histories)))))
+  (unwind-protect
+      (when (stringp cider-repl-history-file)
+        (cider-repl-history-save cider-repl-history-file))
+    (dolist (entry cider-repl--unsaved-histories)
+      (when (cider-repl--try-save-history (car entry) (cdr entry) t)
+        (setq cider-repl--unsaved-histories (delq entry cider-repl--unsaved-histories))))))
 
 (defun cider-repl-history-save-all ()
   "Save all histories."
