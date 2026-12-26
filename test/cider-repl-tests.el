@@ -566,9 +566,10 @@ PROPERTY should be a symbol of either 'text, 'ansi-context or
           (cl-letf (((symbol-function 'cider-repl--history-write) #'ignore))
             (cider-set-repl-type 'cljs)))))
     (after-each
-      (with-current-buffer repl
-        (remove-hook 'kill-buffer-hook #'cider-repl-history-just-save t)
-        (kill-buffer))
+      (when (buffer-live-p repl)
+        (with-current-buffer repl
+          (remove-hook 'kill-buffer-hook #'cider-repl--save-history-on-kill t)
+          (kill-buffer)))
       (delete-directory dir t))
 
     (it "restores pending input when loading the same file by a relative path"
@@ -603,10 +604,33 @@ PROPERTY should be a symbol of either 'text, 'ansi-context or
       (expect (file-exists-p (expand-file-name ".cider-history-cljs" dir)) :to-be-truthy)
       (expect (cider-repl--history-read file) :to-equal '("pending" "shared")))
 
+    (it "keeps independent identical commands when the original history rolled out"
+      (let ((cider-repl-history-size 3)
+            (kill-emacs-hook nil))
+        (with-current-buffer repl
+          (cider-set-repl-type 'clj)
+          (cider-repl--add-to-input-history "b")
+          (cider-repl--add-to-input-history "p")
+          (cl-letf (((symbol-function 'cider-repl--history-write) #'ignore))
+            (cider-set-repl-type 'cljs))
+          (with-temp-file file (prin1 '("z" "n" "b") (current-buffer)))
+          (cider-repl-history-just-save)
+          (expect (cider-repl--history-read file) :to-equal '("z" "n" "b")))))
+
+    (it "keeps the buffer alive if a save fails during a kill"
+      (with-current-buffer repl
+        (cider-repl--add-to-input-history "active")
+        (cl-letf (((symbol-function 'cider-repl--history-write) #'ignore))
+          (expect (kill-buffer repl) :to-throw))
+        (expect (buffer-live-p repl) :to-be-truthy)
+        (cider-repl-history-just-save)
+        (expect (cider-repl--history-read cider-repl-history-file) :to-equal '("active"))
+        (expect (cider-repl--history-read file) :to-equal '("pending" "shared"))))
+
     (it "keeps pending input when a later save truncated the shared history"
       (with-current-buffer repl
         (let ((cider-repl-history-size 2))
-          (setq cider-repl--unsaved-histories (list (cons file '("p" "b" "a"))))
+          (setq cider-repl--unsaved-histories (list (list file '("p" "b" "a") '("b" "a"))))
           (with-temp-file file (prin1 '("n" "b") (current-buffer)))
           (cider-repl-history-just-save)
           (expect (cider-repl--history-read file) :to-equal '("n" "p"))
@@ -614,8 +638,7 @@ PROPERTY should be a symbol of either 'text, 'ansi-context or
 
     (it "preserves repeated inputs before and after the overlap"
       (let ((cider-repl-history-size 3))
-        (with-temp-file file (prin1 '("again" "n" "b") (current-buffer)))
-        (expect (cider-repl--recover-history file '("again" "b" "a"))
+        (expect (cider-repl--recover-history '("again" "n" "b") '("again" "b" "a") '("b" "a"))
                 :to-equal '("again" "n" "again" "b" "a"))))
 
     (it "keeps entries saved by another REPL before a retry"
