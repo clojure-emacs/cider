@@ -85,6 +85,7 @@
 - [#4149](https://github.com/clojure-emacs/cider/pull/4149): Make the nREPL message log easier to reach: add "Show nREPL messages" to the nREPL menu, reflect the logging toggle's on/off state there, and have `nrepl-show-messages` offer to enable logging when it's off instead of erroring.
 - [#4258](https://github.com/clojure-emacs/cider/pull/4258): Have `cider-who-implements` jump to the methods of a multimethod that are defined outside the project, e.g. in a library.
 - [#4284](https://github.com/clojure-emacs/cider/pull/4284): Have `cider` say that it needs an interactive Emacs and name the commands to call from Lisp, instead of failing with "Error reading from stdin" in a batch Emacs.
+- [#4287](https://github.com/clojure-emacs/cider/pull/4287): Bump the injected nREPL to [1.8.0](https://github.com/nrepl/nrepl/releases/tag/v1.8.0), which fixes the end of an evaluation's input getting lost or failing when it follows text that isn't read yet.
 
 ### Bugs fixed
 
