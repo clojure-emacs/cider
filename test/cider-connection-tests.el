@@ -585,6 +585,19 @@
         (expect (cider--connection-info (current-buffer))
                 :to-equal "CLJ proj@localhost:1667 (ClojureCLR, clr.tools.nrepl 0.1.0-alpha1)")))))
 
+(describe "cider--connection-info for Jolt"
+  (it "names the runtime and its version"
+    (with-temp-buffer
+      (setq-local nrepl-endpoint '(:host "localhost" :port 7888))
+      (setq-local nrepl-project-dir "proj")
+      (setq-local cider-repl-type 'clj)
+      (setq-local nrepl-versions
+                  (nrepl-dict "jolt" (nrepl-dict "version-string" "v0.8.37")))
+      (spy-on 'cider-current-repl :and-return-value (current-buffer))
+      (spy-on 'cider--clojure-version :and-return-value nil)
+      (expect (cider--connection-info (current-buffer))
+              :to-equal "CLJ proj@localhost:7888 (Jolt v0.8.37)"))))
+
 (describe "cider--close-server-stdin"
   (before-each
     (spy-on 'cider-tooling-eval)
@@ -596,6 +609,13 @@
     (with-temp-buffer
       (setq-local nrepl-server-buffer (current-buffer))
       (spy-on 'cider-runtime :and-return-value 'clojure-clr)
+      (cider--close-server-stdin)
+      (expect 'cider-tooling-eval :to-have-been-called-times 1)))
+
+  (it "closes the standard input of a Jolt server without its stdin middleware"
+    (with-temp-buffer
+      (setq-local nrepl-server-buffer (current-buffer))
+      (spy-on 'cider-runtime :and-return-value 'jolt)
       (cider--close-server-stdin)
       (expect 'cider-tooling-eval :to-have-been-called-times 1)))
 

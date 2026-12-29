@@ -59,6 +59,7 @@
 ** xref:platforms/nbb.adoc[Nbb]
 ** xref:platforms/basilisp.adoc[Basilisp]
 ** xref:platforms/clojureclr.adoc[ClojureCLR]
+** xref:platforms/jolt.adoc[Jolt]
 ** xref:platforms/other_platforms.adoc[Other Platforms]
 * Reference
 ** xref:keybindings.adoc[Keybindings]

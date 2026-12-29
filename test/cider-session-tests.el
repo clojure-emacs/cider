@@ -220,6 +220,14 @@
       (spy-on 'cider--babashka-version :and-return-value nil)
       (expect (cider-runtime) :to-be 'clojure-clr)))
 
+  (it "detects Jolt"
+    (with-temp-buffer
+      (setq-local nrepl-versions
+                  (nrepl-dict "jolt" (nrepl-dict "version-string" "v0.8.37")
+                              "jolt-nrepl" (nrepl-dict "major" 0 "minor" 1)))
+      (spy-on 'cider-current-repl :and-return-value (current-buffer))
+      (expect (cider-runtime) :to-be 'jolt)))
+
   (it "calls a server it doesn't know generic"
     (with-temp-buffer
       (setq-local nrepl-versions (nrepl-dict))

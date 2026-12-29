@@ -224,6 +224,22 @@ By default we favor the project-specific shadow-cljs over the system-wide."
   :safe #'stringp
   :package-version '(cider . "1.14.0"))
 
+(defcustom cider-jolt-command
+  "jolt"
+  "The command used to execute Jolt."
+  :type 'string
+  :group 'cider
+  :package-version '(cider . "2.1.0"))
+
+(defcustom cider-jolt-parameters
+  "nrepl-server 0"
+  "Params passed to Jolt to start an nREPL server via `cider-jack-in'.
+Port 0 has the server pick a free port, as its default is a fixed one."
+  :type 'string
+  :group 'cider
+  :safe #'stringp
+  :package-version '(cider . "2.1.0"))
+
 (defcustom cider-clojure-clr-cli-command
   "cljr"
   "The command used to execute the ClojureCLR CLI (clr.core.cli)."
@@ -268,7 +284,8 @@ explicitly to skip the auto-detection."
                  (const babashka)
                  (const nbb)
                  (const basilisp)
-                 (const clojure-clr-cli))
+                 (const clojure-clr-cli)
+                 (const jolt))
   :group 'cider
   :safe #'symbolp
   :package-version '(cider . "0.9.0"))
@@ -816,7 +833,7 @@ COMMAND is the resolved jack-in command, used to handle PowerShell quoting."
   "Return PARAMS with injected REPL dependencies for PROJECT-TYPE.
 Looks up the tool's :inject-fn in `cider-jack-in-tools' and calls it with
 PARAMS, PROJECT-TYPE, and the optional resolved COMMAND.  When the tool
-has no :inject-fn (e.g. babashka, nbb, basilisp), PARAMS is returned
+has no :inject-fn (e.g. babashka, nbb, basilisp, jolt), PARAMS is returned
 as-is.  Eliminates the need for hacking profiles.clj for supporting CIDER
 with its nREPL middleware and dependencies."
   (let ((inject (plist-get (cider--jack-in-tool project-type) :inject-fn)))
@@ -985,6 +1002,14 @@ Throws an error if PROJECT-TYPE is unknown."
                              :project-files '("deps-clr.edn")
                              :inject-fn #'cider--clojure-clr-cli-inject-deps
                              :dispatch-prefix-arg 6)
+
+;; A Jolt project has a deps.edn like a Clojure CLI one, so no file tells
+;; them apart: the tool is picked with its prefix argument, or with
+;; `cider-jack-in-cmd' in the project's directory-local variables.
+(cider-register-jack-in-tool 'jolt
+                             :command-var 'cider-jolt-command
+                             :params-var 'cider-jolt-parameters
+                             :dispatch-prefix-arg 7)
 
 
 ;;; ClojureScript jack-in helpers

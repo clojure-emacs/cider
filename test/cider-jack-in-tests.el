@@ -340,6 +340,14 @@
         (expect (plist-get spec :params-var) :to-be-truthy)
         (expect (plist-get spec :project-files) :to-be-truthy))))
 
+  (it "registers jolt without project files, as it shares deps.edn with the Clojure CLI"
+    (let ((spec (alist-get 'jolt cider-jack-in-tools)))
+      (expect (plist-get spec :command-var) :to-be 'cider-jolt-command)
+      (expect (plist-get spec :project-files) :to-be nil)
+      (expect (plist-get spec :dispatch-prefix-arg) :to-be 7))
+    (spy-on 'file-exists-p :and-call-fake (lambda (f) (equal f "deps.edn")))
+    (expect (cider--identify-buildtools-present "/tmp/") :not :to-contain 'jolt))
+
   (it "errors on lookup for an unknown project type"
     (expect (cider--jack-in-tool 'no-such-tool) :to-throw 'user-error))
 
@@ -365,6 +373,9 @@
   (it "returns params unchanged for nbb"
     (expect (cider-inject-jack-in-dependencies "nrepl-server" 'nbb)
             :to-equal "nrepl-server"))
+  (it "returns params unchanged for jolt"
+    (expect (cider-inject-jack-in-dependencies "nrepl-server 0" 'jolt)
+            :to-equal "nrepl-server 0"))
   (it "returns params unchanged for basilisp"
     (expect (cider-inject-jack-in-dependencies "nrepl-server" 'basilisp)
             :to-equal "nrepl-server")))
@@ -730,7 +741,8 @@
                       cider-gradle-command
                       cider-babashka-command
                       cider-nbb-command
-                      cider-basilisp-command))
+                      cider-basilisp-command
+                      cider-jolt-command))
       (expect (custom-variable-p option) :to-be-truthy)
       (expect (get option 'safe-local-variable) :to-be nil))))
 

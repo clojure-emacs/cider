@@ -175,6 +175,14 @@
                 :to-equal "1667")
         (expect (match-string 2 msg)
                 :to-equal "::1")))
+  (it "Jolt"
+      (let ((msg "jolt v0.8.37 nREPL server started on port 58238 (127.0.0.1) - .nrepl-port written"))
+        (expect (string-match nrepl-listening-inet-address-regexp msg)
+                :not :to-be nil)
+        (expect (match-string 1 msg)
+                :to-equal "58238")
+        (expect (match-string 2 msg)
+                :to-be nil)))
     (it "shadow"
       (let ((msg "shadow-cljs - nREPL server started on port 50999"))
         (expect (string-match nrepl-listening-inet-address-regexp msg)

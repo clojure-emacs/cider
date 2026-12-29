@@ -141,7 +141,7 @@
     "Press <\\[cider-connect]> to connect to a running nREPL server."
     "Press <\\[cider-quit]> to quit the current connection."
     "Press <\\[cider-restart]> to restart the active nREPL connection."
-    "Use <M-x cider-jack-in-universal RET> (or M-1..6 prefix) to start any supported project type from a single command."
+    "Use <M-x cider-jack-in-universal RET> (or M-1..7 prefix) to start any supported project type from a single command."
     "Use <M-x cider-connect-sibling-clj RET> to spawn another Clojure REPL on the same nREPL server (handy for parallel evaluations)."
     "Press <\\[cider-describe-connection]> to view information about the connection."
     "Use <M-x cider-set-default-session RET> to pin a default session and bypass sesman's project-based dispatch."

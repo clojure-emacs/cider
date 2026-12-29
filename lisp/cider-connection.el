@@ -264,13 +264,15 @@ See `cider-connection-capabilities'."
              ('let-go '(let-go))
              ('basilisp '(basilisp))
              ('clojure-clr '(clojure-clr))
+             ('jolt '(jolt))
              (_ '()))
            (when
                (eq cider-repl-type 'cljs)
              '(cljs))))))
 
 (defconst cider--close-stdin-code
-  '((clojure-clr . "(do (alter-var-root #'*in* (fn [_] (clojure.lang.LineNumberingTextReader. (System.IO.StringReader. \"\")))) nil)"))
+  '((clojure-clr . "(do (alter-var-root #'*in* (fn [_] (clojure.lang.LineNumberingTextReader. (System.IO.StringReader. \"\")))) nil)")
+    (jolt . "(do (alter-var-root #'*in* (fn [_] (clojure.lang.LineNumberingPushbackReader. (java.io.StringReader. \"\")))) nil)"))
   "Code that replaces `*in*' with a reader that has nothing to read.
 An alist of (RUNTIME . CODE) for the runtimes whose nREPL server can't ask
 its client for input.")
@@ -392,6 +394,8 @@ about this buffer (like variable `cider-repl-type')."
                      ((cider--clojure-clr-nrepl-version)
                       (format " (ClojureCLR, clr.tools.nrepl %s)"
                               (cider--clojure-clr-nrepl-version)))
+                     ((cider--jolt-version)
+                      (format " (Jolt %s)" (cider--jolt-version)))
                      (t "")))
            (info (concat endpoint runtime)))
       (if cider-default-session
