@@ -213,6 +213,13 @@
       (spy-on 'cider-current-repl :and-return-value (current-buffer))
       (expect (cider-runtime) :to-be 'basilisp)))
 
+  (it "detects ClojureCLR by its nREPL server"
+    (with-temp-buffer
+      (setq-local nrepl-versions (nrepl-dict "clojure.tools.nrepl" "0.1.0-alpha1"))
+      (spy-on 'cider-current-repl :and-return-value (current-buffer))
+      (spy-on 'cider--babashka-version :and-return-value nil)
+      (expect (cider-runtime) :to-be 'clojure-clr)))
+
   (it "calls a server it doesn't know generic"
     (with-temp-buffer
       (setq-local nrepl-versions (nrepl-dict))

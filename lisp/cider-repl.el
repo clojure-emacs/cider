@@ -517,6 +517,7 @@ rather than dumped into the REPL transcript."
    ;; Clojure version too, so checking Clojure first misdetects it (#4209).
    ((cider--babashka-version) (cider-repl--babashka-banner))
    ((cider--clojure-version) (cider-repl--clojure-banner))
+   ((cider--clojure-clr-nrepl-version) (cider-repl--clojure-clr-banner))
    (t (cider-repl--basic-banner))))
 
 (defun cider-repl--clojure-banner ()
@@ -543,6 +544,18 @@ rather than dumped into the REPL transcript."
           (cider--version)
           (cider--babashka-nrepl-description)
           (cider--babashka-version)))
+
+(defun cider-repl--clojure-clr-banner ()
+  "Generate the welcome REPL buffer banner for ClojureCLR.
+Its nREPL server doesn't report the version of ClojureCLR."
+  (format ";; Connected to nREPL server - nrepl://%s:%s
+;; CIDER %s, clr.tools.nrepl %s
+;; ClojureCLR
+"
+          (plist-get nrepl-endpoint :host)
+          (plist-get nrepl-endpoint :port)
+          (cider--version)
+          (cider--clojure-clr-nrepl-version)))
 
 (defun cider-repl--basic-banner ()
   "Generate a basic banner with minimal info."

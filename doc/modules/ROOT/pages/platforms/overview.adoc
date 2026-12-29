@@ -64,7 +64,7 @@ evaluates a bit of Clojure of its own to get the answer:
 * completion of namespace names in the prompts that read one
 
 That code sticks to what the Clojure dialects have in common. It's known to
-work with plain Clojure nREPL servers, nbb, Basilisp and let-go. If a runtime
+work with plain Clojure nREPL servers, nbb, Basilisp, let-go and ClojureCLR. If a runtime
 can't evaluate it, CIDER stops trying for that connection and reports the
 command as needing `cider-nrepl`, as it did before.
 

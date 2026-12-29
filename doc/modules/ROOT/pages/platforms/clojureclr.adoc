@@ -1,31 +1,101 @@
 = ClojureCLR
+https://github.com/clojure/clojure-clr[ClojureCLR]
 
-== Current Status
+NOTE: Jack-in support for ClojureCLR was added in CIDER 2.1.
 
-ClojureCLR on CIDER is not great due to the lack of a fully-functional nREPL
-server for ClojureCLR. There are currently two options:
+== Overview
 
-- https://github.com/clojure/clr.tools.nrepl[clr.tools.nrepl]: A direct (but incomplete) port of the reference Clojure nREPL server.
-- https://github.com/arcadia-unity/Arcadia/blob/master/Editor/NRepl.cs[Arcadia's nREPL]: A basic, but working nREPL implementation in C#.
+ClojureCLR is the port of Clojure to .NET. Its nREPL server is
+https://github.com/clojure/clr.tools.nrepl[clr.tools.nrepl], a port of
+https://github.com/babashka/babashka.nrepl[babashka.nrepl], and its counterpart
+of the Clojure CLI is https://github.com/clojure/clr.core.cli[cljr], which reads
+a `deps-clr.edn` (or a `deps.edn`) file.
 
-If you need to use CIDER with ClojureCLR today Arcadia's nREPL is your only usable option. That being said - `clr.tools.nrepl` is a much
-more sophisticated project and ideally we should get it over to the finish line.
+To install ClojureCLR and `cljr`, run:
+
+  $ dotnet tool install --global Clojure.Main
+  $ dotnet tool install --global Clojure.Cljr --prerelease
+
+and make sure that the folder with the .NET tools (`~/.dotnet/tools`) is on your `PATH`.
+
+TIP: `clojure-mode` doesn't know the `.cljr` extension yet. Until it does, add
+`(add-to-list 'auto-mode-alist '("\\.cljr\\'" . clojure-mode))` to your config.
 
 == Usage
 
-NOTE: Contributions welcome!
+=== jack-in
 
-As `cider-jack-in` doesn't support ClojureCLR projects out-of-the-box currently, you'll need to start an nREPL server externally and
-connect to it with `cider-connect`.
+kbd:[M-x cider-jack-in] and kbd:[M-6 M-x cider-jack-in-universal]
+
+In a project with a `deps-clr.edn` file at its root `M-x cider-jack-in` starts
+`cljr` with `clr.tools.nrepl` added to the dependencies and connects to it. A
+project that has both `deps-clr.edn` and `deps.edn` gets a prompt for the tool
+to use, unless `cider-preferred-build-tool` settles it.
+
+Without a `deps-clr.edn`, use the universal jack-in with a numerical argument of 6:
+
+- kbd:[M-6 M-x cider-jack-in-universal], or
+- kbd:[M-6 C-c C-x j u], from within a file in clojure-mode
+
+=== connect
+
+kbd:[M-x cider-connect]
+
+Add `clr.tools.nrepl` to your `deps-clr.edn`, start the server yourself:
+
+  $ cljr -X clojure.tools.nrepl/start-server! :port 1667
+
+and connect to it with `M-x cider-connect`. The server doesn't write a
+`.nrepl-port` file, so you have to give the port.
+
+== What works
+
+`cider-nrepl` runs only on the JVM, so on ClojureCLR you get what
+`clr.tools.nrepl` and CIDER's xref:platforms/overview.adoc#what-works-without-cider-nrepl[stand-ins for the missing middleware]
+provide:
+
+* evaluation and loading files, with errors shown in the error buffer
+* completion, eldoc, documentation and jumping to the definitions in your project
+* macroexpansion, the namespace browser and dynamic font-locking
+
+The rest (the test runner, the debugger, the inspector, apropos, tracing and so
+on) needs `cider-nrepl`.
+
+A few things about the server are good to know:
+
+* It can't interrupt an evaluation, so `cider-interrupt` has nothing to offer and
+a runaway evaluation means restarting the REPL.
+* It can't ask CIDER for input. Code that reads from `+*in*+` gets no input in a
+REPL started with jack-in (`read-line` returns `nil`), and reads the terminal of
+the server when you started it yourself.
+* The source of `clojure.core` and the other namespaces that ship inside the
+ClojureCLR assemblies can't be visited.
+
+== Configuration
+
+The jack-in command can be configured with the following defcustoms:
+
+=== `cider-clojure-clr-cli-command`
+
+(default is `cljr`)
+
+The command that runs the ClojureCLR CLI.
+
+=== `cider-clojure-clr-cli-parameters`
+
+(default is `-X clojure.tools.nrepl/start-server! :port 0`)
+
+The parameters that start the nREPL server. Port 0 makes the server pick a free
+port; its own default is the fixed port 1667.
+
+=== `cider-clojure-clr-cli-nrepl-sha`
+
+The commit of `clr.tools.nrepl` that jack-in adds to the dependencies.
 
 == Plans
 
-In an ideal world we'll achieve the following objectives:
-
-- out-of-the-box ClojureCLR support with `cider-jack-in`
-- feature parity between Clojure's nREPL implementation and `clr.tools.nrepl` (the project can use some help)
-- adapting `cider-nrepl` for ClojureCLR (some of its codebase is JVM-specific)
-
-Given that Bozhidar's knowledge of CLR and time are limited, it'd be great if we manage to find some volunteers to help with the
-work that's needed in this direction. In particular it'd be amazing to complete `clr.tools.nrepl`, as the project needs relatively
-little work to be fully usable.
+A port of the reference nREPL server to ClojureCLR
+https://github.com/clojure/clr.tools.nrepl/tree/master/partial-nrepl-nrepl-port[was started]
+in the `clr.tools.nrepl` repository, but isn't usable yet. Together with a port
+of `cider-nrepl` (parts of which are JVM-specific) it would bring ClojureCLR
+close to what CIDER offers for Clojure. Help with either is most welcome!
