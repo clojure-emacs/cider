@@ -320,6 +320,11 @@ Where you type it depends on where the evaluation came from:
 * For code evaluated from a source buffer, CIDER prompts at the minibuffer with
   a `Stdin` prompt.
 
+image::cider-stdin-repl.gif[Answering the questions of a function in the REPL buffer, then ending the input of a loop that reads lines]
+
+The same goes for anything else that runs your code: a test that reads a line
+when you run it, or a function that runs before or after a reload.
+
 Either way the input goes to the exact connection that asked for it, and the
 keys are the same:
 
@@ -355,11 +360,14 @@ to finish it - there is no other way to signal that no more input is coming.
 
 While an evaluation reads its input in the REPL buffer, `Stdin` shows in the
 mode line (that's `cider-repl-stdin-mode`) and what you type after the output
-goes to the evaluation, not to the REPL. That lasts until the evaluation is
-done, so you can type several lines without waiting to be asked for each one.
-It also means that a form you type ahead while such an evaluation is still
-running is taken as its input, not queued as the next evaluation.
-Emacs isn't blocked in the meantime, unlike with the minibuffer prompt.
+goes to the evaluation, not to the REPL. Emacs isn't blocked in the meantime,
+unlike with the minibuffer prompt, and if the REPL isn't on screen when the
+evaluation asks, CIDER shows it.
+
+That lasts until the evaluation is done, so you can type several lines without
+waiting to be asked for each one. It also means that a form you type ahead
+while such an evaluation is still running is taken as its input, not queued as
+the next evaluation.
 
 With text typed on the line, kbd:[C-c C-d] sends that text without a newline
 and then the end of the input, the way kbd:[C-d] does in a terminal. Code that
@@ -379,6 +387,8 @@ kbd:[C-c C-e] pops up the `+*cider-stdin*+` buffer. Write the input there and
 press kbd:[C-c C-c] to send it (kbd:[C-u C-c C-c] to send end-of-input after
 it), or kbd:[C-c C-k] to give up. The buffer keeps the text it sent, so the
 next time you can change it and send it again.
+
+image::cider-stdin-buffer.gif[Writing the input of an evaluation in the stdin buffer and sending it from there]
 
 In both cases a newline is added to text that doesn't end in one, so that the
 last line is read as well. Neither is echoed in the REPL buffer.
@@ -409,6 +419,12 @@ and your code asks for passwords this way, add it to
 
 An evaluation that a command waits on reads at the minibuffer whatever the
 setting, as Emacs is busy until it finishes.
+
+=== Servers that can't ask for input
+
+All of this needs an nREPL server that asks its client for input. nREPL itself
+does, on Clojure, and so does Babashka. The servers of nbb, Basilisp and let-go
+don't: there `read-line` either isn't there or returns right away with nothing.
 
 == Configuration
 

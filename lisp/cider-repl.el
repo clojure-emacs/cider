@@ -1649,7 +1649,7 @@ The current buffer is the REPL that the request was sent on."
 (defun cider-repl-read-stdin (repl id &optional select)
   "Have the input that the evaluation ID asked for typed in REPL.
 Pop to REPL when SELECT is non-nil, which is for an evaluation that was
-sent from another buffer."
+sent from another buffer.  Otherwise show REPL if it's not visible."
   (let (started)
     (with-current-buffer repl
       (unless (and cider-repl-stdin-mode (equal id cider-repl--stdin-request-id))
@@ -1658,12 +1658,17 @@ sent from another buffer."
         (setq cider-repl--stdin-request-id id)
         (cider-repl--stdin-watch-request id)))
     (when started
-      (when select
+      (cond
+       (select
         (pop-to-buffer repl)
         (goto-char (point-max)))
+       ;; An evaluation that takes a while can ask when the REPL is no longer
+       ;; in view, and the message alone is easy to miss.
+       ((not (get-buffer-window repl 'visible))
+        (display-buffer repl)))
       (message "%s"
                (substitute-command-keys
-                (format "The evaluation is reading input from %s: \\<cider-repl-stdin-mode-map>\\[cider-repl-stdin-send-line] sends a line, \\[cider-repl-stdin-send-eof] ends the input, \\<cider-repl-mode-map>\\[cider-interrupt] interrupts it"
+                (format "Reading input in %s: \\<cider-repl-stdin-mode-map>\\[cider-repl-stdin-send-line] sends a line, \\[cider-repl-stdin-send-eof] ends the input, \\[cider-repl-stdin-send-file] sends a file, \\[cider-repl-stdin-edit] opens a buffer, \\<cider-repl-mode-map>\\[cider-interrupt] interrupts"
                         (buffer-name repl)))))))
 
 (defun cider-repl--stdin-reading-p ()
