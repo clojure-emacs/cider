@@ -90,6 +90,7 @@
 
 ### Bugs fixed
 
+- [#4289](https://github.com/clojure-emacs/cider/pull/4289): Ask for the input that a test, or a function run around a reload, reads from the standard input, instead of leaving it waiting for good.
 - [#4268](https://github.com/clojure-emacs/cider/pull/4268): Fix quitting the debugger (`q`), which printed `QUIT` and went on to the next breakpoint, by bumping the injected `cider-nrepl` to 0.65.1.
 - [#4263](https://github.com/clojure-emacs/cider/pull/4263): Call `cider-ns-refresh-before-fn` when `cider-ns-refresh` clears first (`C-u C-u`) with clj-reload, by sending `clear` with the reload, where a function in a namespace of the project was unloaded before it could be called.
 - [#4263](https://github.com/clojure-emacs/cider/pull/4263): Put each of clj-reload's progress messages on a line of its own in the `cider-ns-refresh` log, where they ran together.

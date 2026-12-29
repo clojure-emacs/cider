@@ -702,7 +702,7 @@
   (it "uses a plain prompt with a single connection"
     (spy-on 'cider-repls :and-return-value (list 'repl-a))
     (expect (cider-need-input--prompt (generate-new-buffer " *repl*"))
-            :to-equal "Stdin (C-c C-d = EOF, C-c C-f = file, C-c C-e = buffer, C-c C-c = cancel): "))
+            :to-equal "Stdin (C-c C-d EOF, C-c C-f file, C-c C-e buffer, C-g cancel): "))
 
   (it "names the REPL when the session has several connections"
     (let ((repl (generate-new-buffer " *cider-repl foo*")))
@@ -710,7 +710,7 @@
           (progn
             (spy-on 'cider-repls :and-return-value (list repl 'repl-b))
             (expect (cider-need-input--prompt repl)
-                    :to-equal (format "Stdin for %s (C-c C-d = EOF, C-c C-f = file, C-c C-e = buffer, C-c C-c = cancel): "
+                    :to-equal (format "Stdin for %s (C-c C-d EOF, C-c C-f file, C-c C-e buffer, C-g cancel): "
                                       (buffer-name repl))))
         (kill-buffer repl)))))
 
@@ -1043,6 +1043,52 @@
       (cider-need-input (current-buffer) '(dict "session" "s1" "id" "42")))
     (expect 'nrepl-request:interrupt :to-have-been-called-with "42" #'ignore conn)
     (expect 'cider-interrupt-repl :not :to-have-been-called)))
+
+(describe "cider--asking-for-input"
+  :var (seen)
+  (before-each
+    (setq seen nil)
+    (spy-on 'cider-need-input))
+
+  (it "passes on a response that doesn't ask for input"
+    (funcall (cider--asking-for-input (lambda (r) (push r seen)) (current-buffer))
+             '(dict "id" "1" "out" "x"))
+    (expect seen :to-equal '((dict "id" "1" "out" "x")))
+    (expect 'cider-need-input :not :to-have-been-called))
+
+  (it "asks for the input, on behalf of the buffer the request came from"
+    (with-temp-buffer
+      (let ((origin (current-buffer)))
+        (funcall (cider--asking-for-input (lambda (r) (push r seen)) origin)
+                 (nrepl-dict "id" "1" "session" "s" "status" '("need-input")))
+        (expect 'cider-need-input :to-have-been-called-times 1)
+        (expect (car (spy-calls-args-for 'cider-need-input 0)) :to-be origin)
+        (expect (nrepl-dict-get (cadr (spy-calls-args-for 'cider-need-input 0)) "id")
+                :to-equal "1"))))
+
+  (it "asks even when the callback fails"
+    (expect (funcall (cider--asking-for-input (lambda (_) (error "Boom")) (current-buffer))
+                     (nrepl-dict "id" "1" "status" '("need-input")))
+            :to-throw 'error)
+    (expect 'cider-need-input :to-have-been-called-times 1))
+
+  (it "keeps the status from a callback that would ask a second time"
+    (funcall (cider--asking-for-input
+              (cider-make-eval-handler :buffer (current-buffer))
+              (current-buffer))
+             (nrepl-dict "id" "1" "status" '("need-input")))
+    (expect 'cider-need-input :to-have-been-called-times 1))
+
+  (it "wraps the callback of a request, but not on the tooling session"
+    (let (callbacks)
+      (spy-on 'nrepl-send-request :and-call-fake
+              (lambda (_request callback &rest _) (push callback callbacks) "1"))
+      (spy-on 'cider--eval-fallback-code :and-return-value nil)
+      (spy-on 'cider--resolve-op-in-request :and-call-fake (lambda (request _) request))
+      (cider-nrepl-send-request '("op" "cider/test") #'ignore 'conn)
+      (cider-nrepl-send-request '("op" "eval") #'ignore 'conn t)
+      (expect (cadr callbacks) :not :to-be #'ignore)
+      (expect (car callbacks) :to-be #'ignore))))
 
 (describe "cider-stdin-source"
   :var (repl source)

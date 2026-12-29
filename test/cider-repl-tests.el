@@ -446,6 +446,18 @@ PROPERTY should be a symbol of either 'text, 'ansi-context or
     (cider-repl-read-stdin repl "7")
     (expect 'message :to-have-been-called-times 1))
 
+  (it "shows the REPL when it's not in view"
+    (spy-on 'display-buffer)
+    (cider-repl-read-stdin repl "7")
+    (expect 'display-buffer :to-have-been-called-with repl))
+
+  (it "leaves the windows alone when the REPL is in view"
+    (spy-on 'display-buffer)
+    (save-window-excursion
+      (set-window-buffer nil repl)
+      (cider-repl-read-stdin repl "7"))
+    (expect 'display-buffer :not :to-have-been-called))
+
   (it "pops to the REPL for an evaluation sent from another buffer"
     (spy-on 'pop-to-buffer)
     (cider-repl-read-stdin repl "7" t)

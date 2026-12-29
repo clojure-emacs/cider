@@ -56,6 +56,14 @@ can interrupt the rogue evaluation operation by pressing kbd:[C-c C-c].
 TIP: Note that this is different from the keybinding for interrupting evaluations in source buffers,
 namely kbd:[C-c C-b].
 
+== Giving Input to Running Code
+
+Code that reads from standard input - `(read-line)`, say - gets its input from
+the REPL buffer: type it after what the code has printed and press kbd:[RET].
+kbd:[C-c C-d] ends the input. See
+xref:usage/code_evaluation.adoc#reading-input-from-running-code[Reading Input from Running Code]
+for the rest.
+
 == Quitting a REPL
 
 When you're done with a REPL you can dispose of it with kbd:[C-c C-q].

@@ -301,18 +301,42 @@ available at all (see `cider--ensure-request-op-supported')."
         request
       (cider-plist-put (copy-sequence request) "op" effective))))
 
+(defun cider--asking-for-input (callback buffer)
+  "Return CALLBACK wrapped to ask for the input that its request reads.
+Any op that runs code can be asked for input, not only an evaluation: a test
+or a function run around a reload reads from the standard input as well, and
+is stuck if nothing answers.  BUFFER is the one that the request is sent
+from.  CALLBACK doesn't get to see the need-input status, so that one made
+with `cider-make-eval-handler' doesn't ask a second time."
+  (lambda (response)
+    (let ((status (nrepl-dict-get response "status")))
+      (if (member "need-input" status)
+          (progn
+            (nrepl-dict-put response "status" (remove "need-input" status))
+            ;; Ask even if the callback fails, or the request stays stuck.
+            (unwind-protect
+                (funcall callback response)
+              (cider-need-input (if (buffer-live-p buffer) buffer (current-buffer))
+                                response)))
+        (funcall callback response)))))
+
 (defun cider-nrepl-send-request (request callback &optional connection tooling)
   "Send REQUEST and register response handler CALLBACK.
 REQUEST is a pair list of the form (\"op\" \"operation\" \"par1-name\"
                                     \"par1\" ... ).
 If CONNECTION is provided dispatch to that connection instead of
 the current connection.  Return the id of the sent message.
-If TOOLING is truthy then the tooling session is used."
+If TOOLING is truthy then the tooling session is used.
+When the request reads from the standard input, the user is asked for the
+input, see `cider-need-input'."
   (let ((conn (or connection (cider-current-repl 'infer 'ensure))))
     (if-let* ((code (cider--eval-fallback-code request conn)))
         (cider--eval-fallback-send-request request code callback conn)
       (nrepl-send-request (cider--resolve-op-in-request request conn)
-                          callback conn tooling))))
+                          (if tooling
+                              callback
+                            (cider--asking-for-input callback (current-buffer)))
+                          conn tooling))))
 
 (cl-defun cider-nrepl-sync-request (request &key connection abort-on-input callback)
   "Send REQUEST to the nREPL server synchronously using CONNECTION.
@@ -1382,7 +1406,7 @@ side effects; only the global handlers fire (need-input, eval-error, ...)."
   "Return the stdin minibuffer prompt for REPL.
 When the session has more than one connection, name REPL so it's clear which
 evaluation is waiting for input."
-  (let ((keys "C-c C-d = EOF, C-c C-f = file, C-c C-e = buffer, C-c C-c = cancel"))
+  (let ((keys "C-c C-d EOF, C-c C-f file, C-c C-e buffer, C-g cancel"))
     (if (and (bufferp repl) (cdr (cider-repls)))
         (format "Stdin for %s (%s): " (buffer-name repl) keys)
       (format "Stdin (%s): " keys))))
@@ -1514,7 +1538,7 @@ time the file is chosen."
 \\{cider-stdin-edit-mode-map}"
   (setq header-line-format
         (substitute-command-keys
-         "Input for the evaluation: \\[cider-stdin-edit-send] sends it (with a prefix argument, the end of the input too), \\[cider-stdin-edit-cancel] cancels")))
+         "\\[cider-stdin-edit-send] sends this input, \\[universal-argument] \\[cider-stdin-edit-send] ends the input after it, \\[cider-stdin-edit-cancel] cancels")))
 
 (defun cider-stdin-edit--abandon ()
   "Interrupt the evaluation that waits for the input of this buffer.
