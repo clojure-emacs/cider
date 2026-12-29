@@ -162,9 +162,21 @@
 ;; ClojureCLR
 "))
 
+  (it "names Jolt and its version"
+    (spy-on 'cider--clojure-version :and-return-value nil)
+    (spy-on 'cider--babashka-version :and-return-value nil)
+    (spy-on 'cider--clojure-clr-nrepl-version :and-return-value nil)
+    (spy-on 'cider--jolt-version :and-return-value "v0.8.37")
+    (expect (cider-repl--banner) :to-equal
+            ";; Connected to nREPL server - nrepl://localhost:12345
+;; CIDER 2.0.0
+;; Jolt v0.8.37
+"))
+
   (it "falls back to the basic banner without any version info"
     (spy-on 'cider--clojure-version :and-return-value nil)
     (spy-on 'cider--babashka-version :and-return-value nil)
+    (spy-on 'cider--jolt-version :and-return-value nil)
     (spy-on 'cider--clojure-clr-nrepl-version :and-return-value nil)
     (expect (cider-repl--banner) :to-equal
             ";; Connected to nREPL server - nrepl://localhost:12345

@@ -1,11 +1,12 @@
 = Overview
-:description: Using CIDER with Babashka, nbb, Basilisp, ClojureCLR and other Clojure-like languages that ship an nREPL server.
+:description: Using CIDER with Babashka, nbb, Basilisp, ClojureCLR, Jolt and other Clojure-like languages that ship an nREPL server.
 
 CIDER is first and foremost a *Clojure* programming environment. Because all of
 its interaction with a running program goes through https://nrepl.org[nREPL],
 it also works well with *ClojureScript* (see the xref:cljs/overview.adoc[ClojureScript]
 section) and reasonably well with other *Clojure-like* languages that ship an
-nREPL server - babashka, nbb, Basilisp, ClojureCLR, scittle, joyride and so on.
+nREPL server - babashka, nbb, Basilisp, ClojureCLR, Jolt, scittle, joyride and
+so on.
 
 This section covers those other Clojure-like runtimes. ClojureScript, being a
 much bigger and more deeply integrated story, has a xref:cljs/overview.adoc[section of its own].
@@ -64,9 +65,9 @@ evaluates a bit of Clojure of its own to get the answer:
 * completion of namespace names in the prompts that read one
 
 That code sticks to what the Clojure dialects have in common. It's known to
-work with plain Clojure nREPL servers, nbb, Basilisp, let-go and ClojureCLR. If a runtime
-can't evaluate it, CIDER stops trying for that connection and reports the
-command as needing `cider-nrepl`, as it did before.
+work with plain Clojure nREPL servers, nbb, Basilisp, let-go, ClojureCLR and
+Jolt. If a runtime can't evaluate it, CIDER stops trying for that connection
+and reports the command as needing `cider-nrepl`, as it did before.
 
 The results are plainer than what `cider-nrepl` gives you. A macroexpansion
 shows every symbol the way the expander left it, whatever
@@ -86,6 +87,7 @@ CIDER has dedicated support and documentation for the following Clojure-like run
 * xref:platforms/nbb.adoc[nbb]
 * xref:platforms/basilisp.adoc[Basilisp]
 * xref:platforms/clojureclr.adoc[ClojureCLR]
+* xref:platforms/jolt.adoc[Jolt]
 * xref:platforms/other_platforms.adoc[scittle, joyride and other core-nREPL runtimes]
 
 NOTE: ClojureScript runtimes that happen to run on Node (like nbb) are reachable

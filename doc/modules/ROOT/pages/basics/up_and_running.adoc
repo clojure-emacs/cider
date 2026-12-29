@@ -205,6 +205,7 @@ The following Clojure build tools are supported so far
 - kbd:[M-4 C-c C-x j u] jack-in using nbb.
 - kbd:[M-5 C-c C-x j u] jack-in using basilisp.
 - kbd:[M-6 C-c C-x j u] jack-in using ClojureCLR (`cljr`).
+- kbd:[M-7 C-c C-x j u] jack-in using Jolt.
 
 Here is an example of how to bind kbd:[F12] for quickly bringing up a
 babashka REPL:

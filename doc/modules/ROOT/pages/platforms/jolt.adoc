@@ -1,0 +1,92 @@
+= Jolt
+https://github.com/jolt-lang/jolt[Jolt]
+
+NOTE: Jolt support was added in CIDER 2.1.
+
+== Overview
+
+Jolt is a Clojure compiler built on Chez Scheme. It reads `.clj` and `.cljc`
+files, resolves the dependencies in a `deps.edn`, and comes with an nREPL server
+of its own.
+
+To install Jolt, run:
+
+  $ brew install jolt-lang/jolt/jolt
+
+or get a binary from its https://github.com/jolt-lang/jolt/releases[releases page].
+
+== Usage
+
+=== jack-in
+
+kbd:[M-7 M-x cider-jack-in-universal]
+
+A Jolt project has a `deps.edn`, like a Clojure CLI project, and nothing tells
+the two apart. A plain `M-x cider-jack-in` therefore starts the Clojure CLI. To
+start Jolt, use the universal jack-in with a numerical argument of 7:
+
+- kbd:[M-7 M-x cider-jack-in-universal], or
+- kbd:[M-7 C-c C-x j u], from within a file in clojure-mode
+
+To make `M-x cider-jack-in` start Jolt in a project, set the command in its
+`.dir-locals.el`:
+
+[source,lisp]
+----
+((nil . ((cider-jack-in-cmd . "jolt nrepl-server 0"))))
+----
+
+=== connect
+
+kbd:[M-x cider-connect]
+
+Start the server yourself:
+
+  $ jolt nrepl-server
+
+and connect to it with `M-x cider-connect`. The server listens on port 7888,
+unless you give it another one, and writes a `.nrepl-port` file that CIDER picks
+up.
+
+== What works
+
+The server that's built into Jolt has only the basic ops: evaluation, loading
+files and completion. On top of them you get CIDER's
+xref:platforms/overview.adoc#what-works-without-cider-nrepl[stand-ins for the missing middleware]:
+macroexpansion, the namespace browser and dynamic font-locking. There's no
+documentation lookup, eldoc or jumping to definitions, the server can't
+interrupt an evaluation, and code that reads from `+*in*+` gets no input.
+
+Most of the rest comes with https://github.com/jolt-lang/nrepl[jolt-lang/nrepl],
+a library of nREPL middleware for Jolt that includes a port of many `cider-nrepl`
+ops. Add it to your `deps.edn`:
+
+[source,clojure]
+----
+{:deps {jolt-lang/nrepl {:git/url "https://github.com/jolt-lang/nrepl"
+                         :git/tag "v0.4.6" :git/sha "29c92b7"}}
+ :nrepl/middleware [nrepl.middleware/default-middleware
+                    cider.nrepl/cider-middleware]}
+----
+
+With it documentation, eldoc, jumping to definitions, apropos, the test runner,
+stacktraces in the error buffer, interrupts and
+xref:usage/code_evaluation.adoc#reading-input-from-running-code[input for running code]
+all work.
+
+== Configuration
+
+The jack-in command can be configured with the following defcustoms:
+
+=== `cider-jolt-command`
+
+(default is `jolt`)
+
+The command that runs Jolt.
+
+=== `cider-jolt-parameters`
+
+(default is `nrepl-server 0`)
+
+The parameters that start the nREPL server. Port 0 makes the server pick a free
+port.

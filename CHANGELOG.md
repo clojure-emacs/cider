@@ -38,6 +38,7 @@
 - [#4117](https://github.com/clojure-emacs/cider/pull/4117): Add `cider-use-completing-read-for-symbol` (off by default): when enabled, symbol prompts (e.g. `cider-doc`, `cider-find-var`) read through `completing-read` over a lazy, runtime-backed collection, so they work with `completing-read` UIs (Vertico, Ivy, Helm) and annotate candidates with their type and namespace; `cider-completion-symbol-prompt-min-length` (default 2) sets how much you type before the runtime is queried.
 - [#4129](https://github.com/clojure-emacs/cider/pull/4129): Render completion annotations as an aligned type/namespace column (via an `affixation-function`) in UIs that support it, such as the built-in `*Completions*`, Corfu and Vertico.
 - [#3839](https://github.com/clojure-emacs/cider/pull/3839): Add jack-in support for ClojureCLR (`cljr` projects with a `deps-clr.edn`) and recognize a ClojureCLR nREPL server in the REPL banner and the connection info.
+- [#4290](https://github.com/clojure-emacs/cider/pull/4290): Recognize a [Jolt](https://github.com/jolt-lang/jolt) nREPL server and add jack-in support for it (prefix 7 of `cider-jack-in-universal`).
 
 ### Changes
 
