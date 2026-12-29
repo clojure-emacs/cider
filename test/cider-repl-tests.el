@@ -152,9 +152,20 @@
 ;; Babashka 1.13.230
 "))
 
+  (it "names ClojureCLR and its nREPL server"
+    (spy-on 'cider--clojure-version :and-return-value nil)
+    (spy-on 'cider--babashka-version :and-return-value nil)
+    (spy-on 'cider--clojure-clr-nrepl-version :and-return-value "0.1.0-alpha1")
+    (expect (cider-repl--banner) :to-equal
+            ";; Connected to nREPL server - nrepl://localhost:12345
+;; CIDER 2.0.0, clr.tools.nrepl 0.1.0-alpha1
+;; ClojureCLR
+"))
+
   (it "falls back to the basic banner without any version info"
     (spy-on 'cider--clojure-version :and-return-value nil)
     (spy-on 'cider--babashka-version :and-return-value nil)
+    (spy-on 'cider--clojure-clr-nrepl-version :and-return-value nil)
     (expect (cider-repl--banner) :to-equal
             ";; Connected to nREPL server - nrepl://localhost:12345
 ;; CIDER 2.0.0

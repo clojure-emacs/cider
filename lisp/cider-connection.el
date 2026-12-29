@@ -263,10 +263,31 @@ See `cider-connection-capabilities'."
              ('scittle '(cljs))
              ('let-go '(let-go))
              ('basilisp '(basilisp))
+             ('clojure-clr '(clojure-clr))
              (_ '()))
            (when
                (eq cider-repl-type 'cljs)
              '(cljs))))))
+
+(defconst cider--close-stdin-code
+  '((clojure-clr . "(do (alter-var-root #'*in* (fn [_] (clojure.lang.LineNumberingTextReader. (System.IO.StringReader. \"\")))) nil)"))
+  "Code that replaces `*in*' with a reader that has nothing to read.
+An alist of (RUNTIME . CODE) for the runtimes whose nREPL server can't ask
+its client for input.")
+
+(declare-function cider-tooling-eval "cider-client")
+
+(defun cider--close-server-stdin ()
+  "Have code that reads `*in*' on the current connection's server get nothing.
+This is for a server that CIDER started and that has no stdin op.  Code
+that reads `*in*' there reads the standard input of the server process,
+where nobody can type, and as such servers tend not to interrupt
+evaluations either, a `read-line' would block the REPL for good."
+  (when (and (buffer-live-p nrepl-server-buffer)
+             (process-live-p (get-buffer-process nrepl-server-buffer))
+             (not (cider-nrepl-op-supported-p "stdin")))
+    (when-let* ((code (alist-get (cider-runtime) cider--close-stdin-code)))
+      (cider-tooling-eval code #'ignore nil (current-buffer)))))
 
 (declare-function cider--debug-init-connection "cider-debug")
 (declare-function cider-repl-init "cider-repl")
@@ -307,6 +328,7 @@ buffer."
            (cider--debug-init-connection)))
 
        (cider--set-connection-capabilities)
+       (cider--close-server-stdin)
 
        (when cider-repl-init-function
          (funcall cider-repl-init-function))
@@ -367,6 +389,9 @@ about this buffer (like variable `cider-repl-type')."
                       (format " (let-go %s)" (cider--let-go-version)))
                      ((cider--basilisp-version)
                       (format " (Basilisp %s)" (cider--basilisp-version)))
+                     ((cider--clojure-clr-nrepl-version)
+                      (format " (ClojureCLR, clr.tools.nrepl %s)"
+                              (cider--clojure-clr-nrepl-version)))
                      (t "")))
            (info (concat endpoint runtime)))
       (if cider-default-session

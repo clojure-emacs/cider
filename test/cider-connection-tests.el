@@ -571,7 +571,55 @@
         (spy-on 'cider-current-repl :and-return-value (current-buffer))
         (spy-on 'cider--clojure-version :and-return-value nil)
         (expect (cider--connection-info (current-buffer))
-                :to-equal "CLJ proj@localhost:4005 (Basilisp 0.5.1)")))))
+                :to-equal "CLJ proj@localhost:4005 (Basilisp 0.5.1)"))))
+
+  (describe "when connected to ClojureCLR"
+    (it "names the runtime and its nREPL server"
+      (with-temp-buffer
+        (setq-local nrepl-endpoint '(:host "localhost" :port 1667))
+        (setq-local nrepl-project-dir "proj")
+        (setq-local cider-repl-type 'clj)
+        (setq-local nrepl-versions (nrepl-dict "clojure.tools.nrepl" "0.1.0-alpha1"))
+        (spy-on 'cider-current-repl :and-return-value (current-buffer))
+        (spy-on 'cider--clojure-version :and-return-value nil)
+        (expect (cider--connection-info (current-buffer))
+                :to-equal "CLJ proj@localhost:1667 (ClojureCLR, clr.tools.nrepl 0.1.0-alpha1)")))))
+
+(describe "cider--close-server-stdin"
+  (before-each
+    (spy-on 'cider-tooling-eval)
+    (spy-on 'process-live-p :and-return-value t)
+    (spy-on 'get-buffer-process :and-return-value 'server-process)
+    (spy-on 'cider-nrepl-op-supported-p :and-return-value nil))
+
+  (it "closes the standard input of a ClojureCLR server that CIDER started"
+    (with-temp-buffer
+      (setq-local nrepl-server-buffer (current-buffer))
+      (spy-on 'cider-runtime :and-return-value 'clojure-clr)
+      (cider--close-server-stdin)
+      (expect 'cider-tooling-eval :to-have-been-called-times 1)))
+
+  (it "leaves a server alone that someone else started"
+    (with-temp-buffer
+      (setq-local nrepl-server-buffer nil)
+      (spy-on 'cider-runtime :and-return-value 'clojure-clr)
+      (cider--close-server-stdin)
+      (expect 'cider-tooling-eval :not :to-have-been-called)))
+
+  (it "leaves a server alone that can ask for input"
+    (with-temp-buffer
+      (setq-local nrepl-server-buffer (current-buffer))
+      (spy-on 'cider-runtime :and-return-value 'clojure-clr)
+      (spy-on 'cider-nrepl-op-supported-p :and-return-value t)
+      (cider--close-server-stdin)
+      (expect 'cider-tooling-eval :not :to-have-been-called)))
+
+  (it "leaves the runtimes alone that it has no code for"
+    (with-temp-buffer
+      (setq-local nrepl-server-buffer (current-buffer))
+      (spy-on 'cider-runtime :and-return-value 'generic)
+      (cider--close-server-stdin)
+      (expect 'cider-tooling-eval :not :to-have-been-called))))
 
 (describe "cider--close-connection"
   (it "removes the REPL from sesman session"

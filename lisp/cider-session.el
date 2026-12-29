@@ -318,6 +318,15 @@ splits the version into separate fields rather than a `version-string`."
                     (nrepl-dict-get "basilisp")
                     (nrepl-dict-get "version-string")))))
 
+(defun cider--clojure-clr-nrepl-version ()
+  "Retrieve the underlying connection's clr.tools.nrepl version.
+That's the nREPL server of ClojureCLR, which doesn't report the version of
+ClojureCLR itself."
+  (with-current-buffer (cider-current-repl)
+    (when nrepl-versions
+      (let ((version (nrepl-dict-get nrepl-versions "clojure.tools.nrepl")))
+        (and (stringp version) version)))))
+
 (defun cider-runtime ()
   "Return the runtime of the nREPL server."
   (cond
@@ -329,6 +338,7 @@ splits the version into separate fields rather than a `version-string`."
    ((cider--scittle-nrepl-version) 'scittle)
    ((cider--let-go-version) 'let-go)
    ((cider--basilisp-version) 'basilisp)
+   ((cider--clojure-clr-nrepl-version) 'clojure-clr)
    (t 'generic)))
 
 (defun cider-runtime-clojure-p ()

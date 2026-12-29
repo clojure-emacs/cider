@@ -423,8 +423,9 @@ setting, as Emacs is busy until it finishes.
 === Servers that can't ask for input
 
 All of this needs an nREPL server that asks its client for input. nREPL itself
-does, on Clojure, and so does Babashka. The servers of nbb, Basilisp and let-go
-don't: there `read-line` either isn't there or returns right away with nothing.
+does, on Clojure, and so does Babashka. The servers of nbb, Basilisp, let-go and
+ClojureCLR don't: there `read-line` either isn't there or returns right away
+with nothing.
 
 == Configuration
 
