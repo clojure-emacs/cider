@@ -742,7 +742,8 @@
                       cider-babashka-command
                       cider-nbb-command
                       cider-basilisp-command
-                      cider-jolt-command))
+                      cider-jolt-command
+                      cider-clojure-clr-cli-command))
       (expect (custom-variable-p option) :to-be-truthy)
       (expect (get option 'safe-local-variable) :to-be nil))))
 

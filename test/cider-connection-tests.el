@@ -612,6 +612,18 @@
       (cider--close-server-stdin)
       (expect 'cider-tooling-eval :to-have-been-called-times 1)))
 
+  (it "doesn't leave its request pending once the server is done with it"
+    (with-temp-buffer
+      (setq-local nrepl-server-buffer (current-buffer))
+      (setq-local nrepl-pending-requests (make-hash-table :test 'equal))
+      (setq-local nrepl-completed-requests (make-hash-table :test 'equal))
+      (spy-on 'cider-runtime :and-return-value 'clojure-clr)
+      (cider--close-server-stdin)
+      (let ((handler (nth 1 (spy-calls-args-for 'cider-tooling-eval 0))))
+        (puthash "7" handler nrepl-pending-requests)
+        (funcall handler (nrepl-dict "id" "7" "status" '("done")))
+        (expect (gethash "7" nrepl-pending-requests) :to-be nil))))
+
   (it "closes the standard input of a Jolt server without its stdin middleware"
     (with-temp-buffer
       (setq-local nrepl-server-buffer (current-buffer))

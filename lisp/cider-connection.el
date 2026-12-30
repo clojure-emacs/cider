@@ -289,7 +289,9 @@ evaluations either, a `read-line' would block the REPL for good."
              (process-live-p (get-buffer-process nrepl-server-buffer))
              (not (cider-nrepl-op-supported-p "stdin")))
     (when-let* ((code (alist-get (cider-runtime) cider--close-stdin-code)))
-      (cider-tooling-eval code #'ignore nil (current-buffer)))))
+      ;; A handler from `nrepl-make-eval-handler' marks the request as
+      ;; completed, so a later interrupt doesn't go after it.
+      (cider-tooling-eval code (nrepl-make-eval-handler) nil (current-buffer)))))
 
 (declare-function cider--debug-init-connection "cider-debug")
 (declare-function cider-repl-init "cider-repl")

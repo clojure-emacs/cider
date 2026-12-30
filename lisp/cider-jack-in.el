@@ -245,7 +245,6 @@ Port 0 has the server pick a free port, as its default is a fixed one."
   "The command used to execute the ClojureCLR CLI (clr.core.cli)."
   :type 'string
   :group 'cider
-  :safe #'stringp
   :package-version '(cider . "2.1.0"))
 
 (defcustom cider-clojure-clr-cli-parameters
