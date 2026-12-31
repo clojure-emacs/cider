@@ -274,6 +274,37 @@
       (expect (cider-last-sexp) :to-equal "")
       (expect (cider--last-sexp-bounds) :to-be nil)))
 
+  (it "returns a form that was commented out when point is right after it"
+    (with-clojure-buffer ":hello\n\n;; (+ 10 20)|"
+      (expect (cider-last-sexp) :to-equal "(+ 10 20)")
+      (expect (cider-last-sexp 'bounds) :to-equal '(12 21))))
+
+  (it "returns a commented-out form after code on the same line"
+    (with-clojure-buffer "(+ 1 2) ; (inc 41)|"
+      (expect (cider-last-sexp) :to-equal "(inc 41)")))
+
+  (it "returns the last of the forms in a comment"
+    (with-clojure-buffer ";; (foo) [1 2] |"
+      (expect (cider-last-sexp) :to-equal "[1 2]")))
+
+  (it "returns a commented-out string, set and quoted list"
+    (with-clojure-buffer ";; \"a b\"|"
+      (expect (cider-last-sexp) :to-equal "\"a b\""))
+    (with-clojure-buffer ";; #{1 2}|"
+      (expect (cider-last-sexp) :to-equal "#{1 2}"))
+    (with-clojure-buffer ";; '(1 2)|"
+      (expect (cider-last-sexp) :to-equal "'(1 2)")))
+
+  (it "skips a comment that ends in a delimiter nothing in it opens"
+    (with-clojure-buffer "(+ 1 2)\n;; see above)|"
+      (expect (cider-last-sexp) :to-equal "(+ 1 2)"))
+    (with-clojure-buffer "(+ 1 2)\n;; a smiley :)|"
+      (expect (cider-last-sexp) :to-equal "(+ 1 2)")))
+
+  (it "doesn't take the prose of a comment for a form"
+    (with-clojure-buffer "(+ 1 2)\n;; (inc 1) gives two|"
+      (expect (cider-last-sexp) :to-equal "(+ 1 2)")))
+
   (it "still reads a comment form as the code it is"
     ;; (comment ...) is a list, not a line comment
     (with-clojure-buffer "(comment (+ 1 2))|"
