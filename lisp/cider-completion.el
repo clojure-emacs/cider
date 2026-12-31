@@ -226,7 +226,7 @@ metadata.  See Info node `(elisp) Programmed Completion'."
 That is the one place inside a string the server completes: it offers the
 resources of the project there."
   (save-excursion
-    (when-let* ((string-start (nth 8 (syntax-ppss))))
+    (when-let* ((string-start (ppss-comment-or-string-start (syntax-ppss))))
       (goto-char string-start)
       (ignore-errors
         (backward-up-list)

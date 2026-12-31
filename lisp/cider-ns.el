@@ -433,7 +433,7 @@ the buffer when there's none before point."
   (save-excursion
     (save-restriction
       (widen)
-      (let ((ref (or (car (nth 9 (syntax-ppss))) (point)))
+      (let ((ref (or (car (ppss-open-parens (syntax-ppss))) (point)))
             (case-fold-search nil)
             first before)
         (goto-char (point-min))
@@ -441,8 +441,8 @@ the buffer when there's none before point."
           (let* ((start (match-beginning 0))
                  ;; `syntax-ppss' moves point to its argument
                  (state (save-excursion (syntax-ppss start))))
-            (when (and (zerop (car state))
-                       (not (nth 8 state))
+            (when (and (zerop (ppss-depth state))
+                       (not (ppss-comment-or-string-start state))
                        (not (cider-ns-edit--discarded-p start)))
               (unless first (setq first start))
               (when (<= start ref) (setq before start)))))
@@ -1114,7 +1114,7 @@ A comment that follows a run on its line goes with it."
           (goto-char beg)
           (skip-chars-backward " \t\n," (scan-sexps (aref elements (1- first)) 1))
           ;; Never join up with a comment, which would swallow what follows.
-          (unless (nth 4 (syntax-ppss))
+          (unless (ppss-comment-depth (syntax-ppss))
             (setq beg (point)))))
         (delete-region beg end)))))
 
@@ -1363,11 +1363,11 @@ They're the ones nothing got picked for.")
 (defun cider-ns-edit--in-discarded-p (pos)
   "Return non-nil if POS is in a form discarded with #_."
   ;; `syntax-ppss' moves point to its argument
-  (seq-some #'cider-ns-edit--discarded-p (nth 9 (save-excursion (syntax-ppss pos)))))
+  (seq-some #'cider-ns-edit--discarded-p (ppss-open-parens (save-excursion (syntax-ppss pos)))))
 
 (defun cider-ns-edit--destructuring-p (pos)
   "Return non-nil if POS is in the vector of a :keys, :syms or :strs."
-  (when-let* ((open (nth 1 (save-excursion (syntax-ppss pos)))))
+  (when-let* ((open (ppss-innermost-start (save-excursion (syntax-ppss pos)))))
     (and (eq (char-after open) ?\[)
          (save-excursion
            (goto-char open)
@@ -1386,7 +1386,7 @@ turns up for it."
   (let ((slash (1- (point)))
         (case-fold-search nil))
     (when (and (eq (char-after slash) ?/)
-               (not (nth 8 (syntax-ppss))))
+               (not (ppss-comment-or-string-start (syntax-ppss))))
       (let* ((start (save-excursion
                       (goto-char slash)
                       (skip-chars-backward "^][(){}\"'` \t\n,;~@^")
@@ -1423,7 +1423,7 @@ comment, a string or a discarded form."
           found)
       (while (and (not found) (re-search-forward regexp ns-end t))
         (let ((beg (match-beginning 0)))
-          (unless (or (nth 8 (save-excursion (syntax-ppss beg)))
+          (unless (or (ppss-comment-or-string-start (save-excursion (syntax-ppss beg)))
                       (cider-ns-edit--in-discarded-p beg))
             (setq found t))))
       found)))

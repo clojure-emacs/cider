@@ -1369,7 +1369,7 @@ Return the new point, or nil if there is none."
     (while (and (setq found (search-forward-regexp "(\\(ns\\_>\\|def\\|fn\\|for\\b\\|loop\\b\\|with-\\|do[a-z]+\\|\\([a-z]+-\\)?let\\b\\)"
                                                    end 'noerror))
                 (save-match-data
-                  (save-excursion (nth 8 (syntax-ppss (match-beginning 0)))))))
+                  (save-excursion (ppss-comment-or-string-start (syntax-ppss (match-beginning 0)))))))
     found))
 
 (defun cider--parse-and-apply-locals (end &optional outer-locals)

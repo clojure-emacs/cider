@@ -1382,7 +1382,7 @@ DEBUG-IT is ignored there."
    ;; a toplevel string: the sexp at point would be one of its words
    ((cider-in-string-p)
     (save-excursion
-      (goto-char (nth 8 (syntax-ppss)))
+      (goto-char (ppss-comment-or-string-start (syntax-ppss)))
       (cider-eval-sexp-at-point)))
    ;; likewise in a comment, which has the next form to offer when it's
    ;; ahead of every form in the buffer
@@ -1397,8 +1397,8 @@ DEBUG-IT is ignored there."
 That's inside of a form, right after the delimiter that closes one and
 before a form that's discarded with #_, which evaluates the form itself."
   (let ((ppss (syntax-ppss)))
-    (or (> (car ppss) 0)
-        (and (not (nth 8 ppss))
+    (or (> (ppss-depth ppss) 0)
+        (and (not (ppss-comment-or-string-start ppss))
              (or (looking-at-p "#_")
                  (eq (char-syntax (or (char-before) ?\s)) ?\)))))))
 
@@ -1433,8 +1433,8 @@ their own when CODE ends in a comment."
     (insert code)
     (goto-char (point-max))
     (let ((state (syntax-ppss)))
-      (cond ((nth 3 state) (insert "\""))
-            ((nth 4 state) (insert "\n"))))
+      (cond ((ppss-string-terminator state) (insert "\""))
+            ((ppss-comment-depth state) (insert "\n"))))
     (let ((matching-delimiter nil))
       (while (ignore-errors
                (save-excursion

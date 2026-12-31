@@ -345,8 +345,8 @@ happily walks over the prose as if the words were symbols.  Stepping out
 of the comment first means the search for a form resumes from the code
 that precedes it."
   (let ((ppss (syntax-ppss)))
-    (when (nth 4 ppss)
-      (goto-char (nth 8 ppss)))))
+    (when (ppss-comment-depth ppss)
+      (goto-char (ppss-comment-or-string-start ppss)))))
 
 (defun cider--commented-sexp-bounds ()
   "Return the bounds (BEG END) of the commented-out form before point, or nil.
