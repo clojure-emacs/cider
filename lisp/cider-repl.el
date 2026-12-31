@@ -1100,13 +1100,20 @@ Clear the part where `cider-repl-buffer-size-limit' is exceeded."
 (defvar cider-repl-mode-syntax-table
   (copy-syntax-table clojure-mode-syntax-table))
 
+(defconst cider-repl--delimiter-syntax-classes
+  ;; open and close parens, string quote, paired delimiter, escape, char
+  ;; quote, comment start, generic comment and generic string delimiter
+  (mapcar (lambda (descriptor) (syntax-class (string-to-syntax descriptor)))
+          '("(" ")" "\"" "$" "\\" "/" "<" "!" "|"))
+  "The syntax classes of the characters that delimit something.")
+
 (defvar cider-repl--output-syntax-table
   (let ((table (make-syntax-table cider-repl-mode-syntax-table)))
     ;; Turn every delimiter - parens, string quotes, comment starters,
     ;; escapes and their generic variants - into punctuation, leaving words,
     ;; symbols and whitespace as they are.
     (map-char-table (lambda (range syntax)
-                      (when (memq (syntax-class syntax) '(4 5 7 8 9 10 11 14 15))
+                      (when (memq (syntax-class syntax) cider-repl--delimiter-syntax-classes)
                         (modify-syntax-entry range "." table)))
                     cider-repl-mode-syntax-table)
     table)

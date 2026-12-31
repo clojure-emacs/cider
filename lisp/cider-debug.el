@@ -843,10 +843,10 @@ to what it offers."
     (cond
      ;; inside a string there's no local to name
      ((ppss-string-terminator (syntax-ppss)) capf)
-     (capf `(,(nth 0 capf) ,(nth 1 capf)
-             ,(cider--debug-completion-table cider--debug-prompt-locals
-                                             (nth 2 capf))
-             ,@(nthcdr 3 capf)))
+     (capf (pcase-let ((`(,beg ,end ,table . ,props) capf))
+             `(,beg ,end
+               ,(cider--debug-completion-table cider--debug-prompt-locals table)
+               ,@props)))
      (t (when-let* ((bounds (bounds-of-thing-at-point 'symbol)))
           (list (car bounds) (cdr bounds) cider--debug-prompt-locals))))))
 

@@ -471,11 +471,7 @@ See `compilation-error-regexp-alist' for help on their format.")
 
 (defun cider-extract-error-info (regexp message)
   "Extract error information with REGEXP against MESSAGE."
-  (let ((file (nth 1 regexp))
-        (line (nth 2 regexp))
-        (col (nth 3 regexp))
-        (type (nth 4 regexp))
-        (pat (car regexp)))
+  (pcase-let ((`(,pat ,file ,line ,col ,type) regexp))
     (when (string-match pat message)
       ;; special processing for type (1.2) style
       (setq type (if (consp type)
@@ -512,9 +508,7 @@ until we find a delimiters that's not inside a string."
 If location could not be found, return nil."
   (save-excursion
     (when error-info
-      (let ((file (nth 0 error-info))
-            (line (nth 1 error-info))
-            (col (nth 2 error-info)))
+      (pcase-let ((`(,file ,line ,col) error-info))
         (unless (or (not (stringp file))
                     (cider--tooling-file-p file))
           (when-let* ((buffer (cider-find-file file)))
