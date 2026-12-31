@@ -168,6 +168,11 @@ reviews:
           capitals and put two spaces after a period. Markdown and
           AsciiDoc use backticks. Prose anywhere doesn't use "--" as a
           dash.
+        - The state that `syntax-ppss' and `parse-partial-sexp' return
+          is read through its named accessors (`ppss-comment-depth',
+          `ppss-string-terminator', `ppss-comment-or-string-start',
+          `ppss-depth' and so on) or `syntax-ppss-context', never by
+          position as in (nth 4 ppss).
         - Nothing blocks Emacs without a limit. A new
           `accept-process-output' or `sleep-for' loop, or a synchronous
           request made from a hook that runs while typing
