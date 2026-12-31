@@ -53,8 +53,8 @@
 A string that isn't closed ends at point."
   (let* ((beg (save-excursion (beginning-of-defun-raw) (point)))
          (ppss (parse-partial-sexp beg (point))))
-    (when (nth 3 ppss)
-      (let* ((start (nth 8 ppss))
+    (when (ppss-string-terminator ppss)
+      (let* ((start (ppss-comment-or-string-start ppss))
              (end (ignore-errors (1- (scan-sexps start 1)))))
         (cons (1+ start) (if (and end (>= end (point))) end (point)))))))
 

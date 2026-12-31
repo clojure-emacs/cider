@@ -842,7 +842,7 @@ to what it offers."
   (let ((capf (cider-complete-at-point)))
     (cond
      ;; inside a string there's no local to name
-     ((nth 3 (syntax-ppss)) capf)
+     ((ppss-string-terminator (syntax-ppss)) capf)
      (capf `(,(nth 0 capf) ,(nth 1 capf)
              ,(cider--debug-completion-table cider--debug-prompt-locals
                                              (nth 2 capf))

@@ -51,7 +51,7 @@ inside string or regex literals, whose contents are left untouched."
           ;; in a read-only pass so `syntax-ppss' stays accurate.
           (goto-char (point-min))
           (while (zerop (forward-line 1))
-            (unless (or (eobp) (nth 3 (syntax-ppss (point))))
+            (unless (or (eobp) (ppss-string-terminator (syntax-ppss (point))))
               (push (point) positions)))
           ;; Insert bottom-up so earlier positions stay valid.
           (dolist (pos positions)
