@@ -348,22 +348,52 @@ that precedes it."
     (when (nth 4 ppss)
       (goto-char (nth 8 ppss)))))
 
+(defun cider--commented-sexp-bounds ()
+  "Return the bounds (BEG END) of the commented-out form before point, or nil.
+That's a form in the line comment point sits in that ends right before
+point with a closing delimiter, as in \";; (+ 1 2)\".  The delimiter is
+what tells code that was commented out from prose, whose words would
+otherwise pass for symbols."
+  (let ((ppss (syntax-ppss)))
+    (when (ppss-comment-depth ppss)
+      (save-excursion
+        (skip-chars-backward " \t")
+        (let ((end (point))
+              (text-start (save-excursion
+                            (goto-char (ppss-comment-or-string-start ppss))
+                            (skip-syntax-forward "<")
+                            (point))))
+          (when (and (< text-start end)
+                     (memq (char-before) '(?\) ?\] ?\} ?\")))
+            ;; Sexp motion can't tell that it's in a comment, so the
+            ;; narrowing is what keeps it from walking out of this one.
+            (save-restriction
+              (narrow-to-region text-start end)
+              (ignore-errors
+                (clojure-backward-logical-sexp 1)
+                (when (< (point) end)
+                  (list (point) end))))))))))
+
 (defun cider-last-sexp (&optional bounds)
   "Return the sexp preceding the point.
 If BOUNDS is non-nil, return a list of its starting and ending position
 instead.
-A line comment before point is skipped over rather than read as code."
+A form that was commented out counts when point is right after it, see
+`cider--commented-sexp-bounds'.  Any other line comment before point is
+skipped over rather than read as code."
   (apply (if bounds #'list #'buffer-substring-no-properties)
-         (save-excursion
-           (cider--skip-back-over-comment)
-           (clojure-backward-logical-sexp 1)
-           (list (point)
-                 (if (looking-at-p "\\s<")
-                     ;; nothing but comments behind us; walking forward from
-                     ;; here would hand back the comment as if it were code
-                     (point)
-                   (progn (clojure-forward-logical-sexp 1)
-                          (point)))))))
+         (or (cider--commented-sexp-bounds)
+             (save-excursion
+               (cider--skip-back-over-comment)
+               (clojure-backward-logical-sexp 1)
+               (list (point)
+                     (if (looking-at-p "\\s<")
+                         ;; nothing but comments behind us; walking forward
+                         ;; from here would hand back the comment as if it
+                         ;; were code
+                         (point)
+                       (progn (clojure-forward-logical-sexp 1)
+                              (point))))))))
 
 (defun cider--last-sexp-bounds ()
   "Return the bounds (BEG . END) of the sexp before point, or nil.
