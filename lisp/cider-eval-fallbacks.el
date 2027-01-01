@@ -186,7 +186,7 @@ Signal a `user-error' if the evaluation doesn't produce a response."
         (user-error "%s" (if-let* ((err (nrepl-dict-get response "err")))
                              (string-trim (ansi-color-filter-apply err))
                            "The evaluation standing in for the nREPL op failed")))
-       (t (cider--op-unsupported-error op))))))
+       (t (cider--op-unsupported-error op connection))))))
 
 (defun cider--eval-fallback-send-request (request code callback connection)
   "Evaluate CODE on CONNECTION and pass CALLBACK the responses to REQUEST.

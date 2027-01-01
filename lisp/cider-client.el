@@ -249,16 +249,29 @@ middleware itself has to be there."
       (when-let* ((conn (or connection (cider-current-repl 'infer))))
         (cider-eval-fallback-p op conn))))
 
-(defun cider--op-unsupported-error (op)
-  "Signal the `user-error' saying that the nREPL OP isn't supported."
-  (user-error "`%s' requires the nREPL op \"%s\" (provided by cider-nrepl)"
-              (or this-command "This request") op))
+(defun cider--op-unsupported-error (op &optional connection)
+  "Signal the `user-error' saying that CONNECTION lacks the nREPL OP.
+It points at cider-nrepl, unless the server is of a runtime that cider-nrepl
+doesn't run on.  CONNECTION defaults to the current REPL."
+  (let* ((command (or this-command "This request"))
+         (repl (or connection (cider-current-repl)))
+         ;; Failing to tell the runtime mustn't get in the way of the error
+         ;; that this is about.
+         (runtime (and (buffer-live-p repl)
+                       (ignore-errors
+                         (with-current-buffer repl (cider-runtime)))))
+         (name (and runtime (cider--runtime-get :name runtime))))
+    (if (and name (not (cider--runtime-get :cider-nrepl runtime)))
+        (user-error "`%s' requires the nREPL op \"%s\", which the nREPL server of %s doesn't have"
+                    command op name)
+      (user-error "`%s' requires the nREPL op \"%s\" (provided by cider-nrepl)"
+                  command op))))
 
 (defun cider-ensure-op-supported (op &optional connection)
   "Check for support of middleware op OP for CONNECTION.
 Signal an error if it is not supported."
   (unless (cider-nrepl-op-supported-p op connection)
-    (user-error "`%s' requires the nREPL op \"%s\" (provided by cider-nrepl)" this-command op)))
+    (cider--op-unsupported-error op connection)))
 
 (make-obsolete 'cider-ensure-op-supported
                "op support is now enforced automatically by the nREPL senders, \
@@ -287,7 +300,7 @@ clear message no matter which command sent it."
                (not cider--skip-op-ensure)
                (string-search "/" op)
                (not (cider-nrepl-op-supported-p op connection 'skip-ensure)))
-      (cider--op-unsupported-error op))))
+      (cider--op-unsupported-error op connection))))
 
 (defun cider--resolve-op-in-request (request connection)
   "Resolve the op in REQUEST to a name supported by CONNECTION.
@@ -1225,9 +1238,9 @@ and its \"type\": \"ns\" or \"macro\" for a namespace to require,
   (let ((repl (cider-current-repl 'infer 'ensure)))
     ;; No falling back to the unprefixed op: refactor-nrepl has a
     ;; `resolve-missing' that answers in another format.
-    (unless (nrepl-op-supported-p "cider/resolve-missing" repl)
-      (user-error "`%s' requires the nREPL op \"cider/resolve-missing\" (provided by cider-nrepl)"
-                  (or this-command "This request")))
+    (let ((op "cider/resolve-missing"))
+      (unless (nrepl-op-supported-p op repl)
+        (cider--op-unsupported-error op repl)))
     (let ((response (cider-nrepl-sync-request `("op" "cider/resolve-missing"
                                                 "symbol" ,symbol
                                                 "ns" ,ns)
@@ -1266,9 +1279,9 @@ Signal a `user-error' when CODE doesn't read."
   (let ((repl (cider-current-repl 'infer 'ensure)))
     ;; No falling back to the unprefixed op: refactor-nrepl has a
     ;; `clean-ns' that answers in another format.
-    (unless (nrepl-op-supported-p "cider/clean-ns" repl)
-      (user-error "`%s' requires the nREPL op \"cider/clean-ns\" (provided by cider-nrepl)"
-                  (or this-command "This request")))
+    (let ((op "cider/clean-ns"))
+      (unless (nrepl-op-supported-p op repl)
+        (cider--op-unsupported-error op repl)))
     (let ((response (cider-nrepl-sync-request `("op" "cider/clean-ns"
                                                 "code" ,code
                                                 "line" ,line

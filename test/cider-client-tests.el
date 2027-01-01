@@ -639,6 +639,31 @@
           ;; every interrupt is dispatched on REPL
           (expect (mapcar (lambda (c) (nth 2 c)) calls) :to-equal (list repl repl)))))))
 
+(describe "cider--op-unsupported-error"
+  (it "points at cider-nrepl on a Clojure server"
+    (with-temp-buffer
+      (spy-on 'cider-runtime :and-return-value 'clojure)
+      (expect (condition-case err
+                  (cider--op-unsupported-error "cider/apropos" (current-buffer))
+                (user-error (cadr err)))
+              :to-match "provided by cider-nrepl")))
+
+  (it "points at cider-nrepl on a server it doesn't recognize"
+    (with-temp-buffer
+      (spy-on 'cider-runtime :and-return-value 'generic)
+      (expect (condition-case err
+                  (cider--op-unsupported-error "cider/apropos" (current-buffer))
+                (user-error (cadr err)))
+              :to-match "provided by cider-nrepl")))
+
+  (it "doesn't on a runtime that cider-nrepl doesn't run on"
+    (with-temp-buffer
+      (spy-on 'cider-runtime :and-return-value 'babashka)
+      (expect (condition-case err
+                  (cider--op-unsupported-error "cider/apropos" (current-buffer))
+                (user-error (cadr err)))
+              :to-match "\"cider/apropos\", which the nREPL server of Babashka"))))
+
 (describe "cider-interrupt-handler"
   (it "says so when the server has no interrupt op"
     (spy-on 'message)
