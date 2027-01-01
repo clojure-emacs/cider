@@ -13,21 +13,25 @@ is start its bundled nREPL server:
 
 And connect to it afterwards using kbd:[C-c C-x c j] (`cider-connect-clj`).
 
-Babashka's nREPL server supports all core nREPL operations, plus code completion, so you'll get all of
-CIDER's basic functionality with it.
-
-NOTE: Depending on your CIDER version you might get some warnings about missing Clojure/nREPL versions. You can safely
-ignore those.
-
 Starting with CIDER 1.2, `cider-jack-in-clj` works with Babashka projects that are using `bb.edn`.
 
 The command used to start Babashka is controlled by `cider-babashka-command`
 (`bb` by default) and `cider-babashka-parameters` (`nrepl-server localhost:0` by
 default).
 
-== Differences with Clojure
+== What works
 
-There are a few differences between Babashka and Clojure that you should keep in mind:
+Recent versions of Babashka run nREPL itself and come with `cider-nrepl`, so
+most of CIDER works as it does with Clojure: completion, documentation, eldoc,
+jumping to definitions, macroexpansion, the test runner, the inspector, apropos,
+tracing, profiling, interrupts and
+xref:usage/code_evaluation.adoc#reading-input-from-running-code[input for running code].
+
+Older versions have a server of their own (`babashka.nrepl`) with the core
+nREPL ops and completion. With them you get the basics and CIDER's
+xref:platforms/overview.adoc#what-works-without-cider-nrepl[stand-ins for the missing middleware].
+
+== Limitations
 
 * Built-in vars (e.g. `clojure.core/map`) don't have definition location metadata. In practice this means you can't
 navigate to their definitions in CIDER.

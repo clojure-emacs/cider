@@ -54,8 +54,7 @@ The server that's built into Jolt has only the basic ops: evaluation, loading
 files and completion. On top of them you get CIDER's
 xref:platforms/overview.adoc#what-works-without-cider-nrepl[stand-ins for the missing middleware]:
 documentation, eldoc, jumping to the definitions in your project,
-macroexpansion, the namespace browser and dynamic font-locking. The server can't
-interrupt an evaluation, and code that reads from `+*in*+` gets no input.
+macroexpansion, the namespace browser and dynamic font-locking.
 
 Most of the rest comes with https://github.com/jolt-lang/nrepl[jolt-lang/nrepl],
 a library of nREPL middleware for Jolt that includes a port of many `cider-nrepl`
@@ -73,6 +72,17 @@ With it apropos, the test runner,
 stacktraces in the error buffer, interrupts and
 xref:usage/code_evaluation.adoc#reading-input-from-running-code[input for running code]
 all work.
+
+== Limitations
+
+These are about the built-in server. The middleware library above lifts the
+first two.
+
+* It can't interrupt an evaluation, so a runaway evaluation means restarting
+the REPL.
+* It can't ask CIDER for input. Code that reads from `+*in*+` gets none
+(`read-line` returns `nil`).
+* Documentation and eldoc only cover vars, so special forms like `if` have none.
 
 == Configuration
 
