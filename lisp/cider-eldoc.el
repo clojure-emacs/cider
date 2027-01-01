@@ -459,7 +459,7 @@ point has a valid eldoc, use that; otherwise use the first symbol of the sexp."
   "Return non-nil when an eldoc lookup makes sense for THING."
   (and (or (cider-eldoc--use-info-view-p)
            (cider-nrepl-op-supported-p "cider/eldoc")
-           (cider-nrepl-op-supported-p "lookup"))
+           (cider-nrepl-op-available-p "lookup"))
        thing
        ;; ignore blank things
        (not (string-blank-p thing))
@@ -603,10 +603,11 @@ That's cider-nrepl 0.66 and newer, whose \"cider/info\" op takes a view."
 (defun cider-eldoc--use-lookup-p ()
   "Return non-nil when eldoc has to make do with nREPL's own lookup op.
 That's the case when the server has no eldoc op, which comes with
-cider-nrepl."
+cider-nrepl.  A server without a lookup op gets it done with an evaluation,
+see `cider-eval-fallback-p'."
   (and (not (cider-eldoc--use-info-view-p))
        (not (cider-nrepl-op-supported-p "cider/eldoc"))
-       (cider-nrepl-op-supported-p "lookup")))
+       (cider-nrepl-op-available-p "lookup")))
 
 (defun cider-eldoc--parse-arglists (arglists-str)
   "Split ARGLISTS-STR into a list of arglists, each a list of strings.

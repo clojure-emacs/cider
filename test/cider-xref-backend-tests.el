@@ -191,6 +191,25 @@
         (xref-backend-apropos 'cider "foo")
         (expect (plist-get (cdr args) :case-sensitive-p) :to-be nil)))))
 
+(describe "cider--xref-backend"
+  (it "is there for a server that can tell where a namespace or a var is"
+    (spy-on 'cider-nrepl-op-supported-p :and-call-fake
+            (lambda (op &rest _) (equal op "lookup")))
+    (expect (cider--xref-backend) :to-be 'cider))
+
+  (it "is there when a var is looked up with an evaluation"
+    (with-temp-buffer
+      (spy-on 'cider-nrepl-op-supported-p :and-return-value nil)
+      (spy-on 'cider-current-repl :and-return-value (current-buffer))
+      (spy-on 'cider-eval-fallback-p :and-call-fake
+              (lambda (op &rest _) (equal op "lookup")))
+      (expect (cider--xref-backend) :to-be 'cider)))
+
+  (it "leaves it to the other backends without a connection"
+    (spy-on 'cider-nrepl-op-supported-p :and-return-value nil)
+    (spy-on 'cider-current-repl :and-return-value nil)
+    (expect (cider--xref-backend) :to-be nil)))
+
 (provide 'cider-xref-backend-tests)
 
 ;;; cider-xref-backend-tests.el ends here

@@ -8,6 +8,7 @@
 
 ### New features
 
+- [#4295](https://github.com/clojure-emacs/cider/pull/4295): Make documentation, eldoc and `cider-find-var` work for vars on nREPL servers with neither an `info` nor a `lookup` op (e.g. the one built into Jolt), by looking the var up with an eval.
 - [#4235](https://github.com/clojure-emacs/cider/issues/4235): Let `cider-eval-result-display` be `none`, to show the results of interactive evaluations neither in an overlay nor in the echo area.
 - [#4282](https://github.com/clojure-emacs/cider/pull/4282): Add `cider-load-stale-buffers`, which has the commands that run tests and `cider-run` first load the buffers edited since they were loaded, so that they don't run the code as it was before the edits; it's off by default.
 - [#4285](https://github.com/clojure-emacs/cider/pull/4285): Read the standard input of an evaluation sent from the REPL in the REPL buffer, after its output, instead of at the minibuffer; `cider-stdin-source` picks between the two.

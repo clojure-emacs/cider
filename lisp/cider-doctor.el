@@ -173,6 +173,7 @@ Leftover deprecated settings are a frequent cause of upgrade surprises."
 (declare-function cider--nrepl-version "cider-session")
 (declare-function cider--java-version "cider-session")
 (declare-function cider-nrepl-op-supported-p "cider-client")
+(declare-function cider-nrepl-op-available-p "cider-client")
 (declare-function cider-eval-fallback-p "cider-eval-fallbacks")
 (declare-function cider-runtime-clojure-p "cider-session")
 (declare-function cider-runtime "cider-session")
@@ -226,7 +227,7 @@ or not quite what the manual describes.")
   "Return non-nil when CIDER can do the work of OP on REPL without it.
 That takes an eval fallback for OP, or STAND-IN."
   (or (cider-eval-fallback-p op repl)
-      (and (stringp stand-in) (cider-nrepl-op-supported-p stand-in repl 'skip-ensure))
+      (and (stringp stand-in) (cider-nrepl-op-available-p stand-in repl))
       (and (functionp stand-in) (funcall stand-in repl))))
 
 (defun cider-doctor--online-p ()

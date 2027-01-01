@@ -52,7 +52,8 @@
 ;; failing (a macro that throws while expanding), the fallback is registered
 ;; as one that fails on its input, and is never given up on.
 ;;
-;; The fallbacks are known to work on Clojure, nbb, Basilisp and let-go.
+;; The fallbacks are known to work on Clojure, nbb, Basilisp and let-go,
+;; except for the lookup one on let-go, which can't resolve a symbol.
 ;; jank can't run the server state one yet, as it has no `ns-aliases'.
 ;; Scittle is untested.  A ClojureScript REPL hosted by a Clojure server
 ;; (shadow-cljs, figwheel) gets no fallbacks: the code would run in Clojure
@@ -427,6 +428,48 @@ means the private vars, and none the public ones."
           (if (cider-plist-get request "var-query") "true" "false")))
 
 
+;;; Looking a symbol up
+;;
+;; What the lookup op of nREPL reports for a var: enough for its
+;; documentation, its eldoc and for jumping to its definition.
+
+(defun cider--eval-fallback:lookup (request)
+  "Return the code standing in for the lookup REQUEST.
+The symbol is resolved in the namespace of the request, or in the one of
+the session when that isn't loaded, and only a var is reported: a special
+form or a class gets an empty response.  The symbol is passed as a string,
+as what's at point needn't be something the reader takes.  One that looks
+like a class is left alone, as resolving it fails in some dialects when
+there's no such class.  The parameters that Basilisp lists for every macro
+are left out of its arglists."
+  (format "(let [sym (symbol %S)
+      n (or (find-ns (symbol %S)) *ns*)
+      v (when (or (namespace sym) (not (re-find #\"[.]\" (name sym))))
+          (ns-resolve n sym))
+      m (when (var? v) (meta v))
+      implicit? (fn [x] (or (= x '&env) (= x '&form)))
+      arglist (fn [a] (if (sequential? a) (vec (remove implicit? a)) a))]
+  (dict (if m
+          [(q \"info\")
+           (dict (reduce (fn [acc [k x]] (if (nil? x)
+                                            acc
+                                            (conj acc (q k) (if (integer? x) (str x) (q x)))))
+                         []
+                         [[\"ns\" (when-let [vn (:ns m)] (if (symbol? vn) vn (ns-name vn)))]
+                          [\"name\" (:name m)]
+                          [\"arglists-str\" (when-let [a (:arglists m)]
+                                            (when (sequential? a)
+                                              (apply str (interpose \"\\n\" (map arglist a)))))]
+                          [\"doc\" (:doc m)]
+                          [\"file\" (:file m)]
+                          [\"line\" (:line m)]
+                          [\"column\" (:column m)]
+                          [\"macro\" (when (:macro m) \"true\")]]))]
+          [])))"
+          (or (cider-plist-get request "sym") "")
+          (or (cider-plist-get request "ns") "")))
+
+(cider-register-eval-fallback "lookup" #'cider--eval-fallback:lookup)
 (cider-register-eval-fallback "cider/get-state" #'cider--eval-fallback:get-state)
 (cider-register-eval-fallback "cider/macroexpand" #'cider--eval-fallback:macroexpand
                               :in-ns t :fails-on-input t)

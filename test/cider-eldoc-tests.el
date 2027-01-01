@@ -398,6 +398,27 @@ Relies on the spied `cider-eldoc-info-async' invoking its callback synchronously
     (expect (cider-eldoc--parse-arglists "([x") :to-be nil)
     (expect (cider-eldoc--parse-arglists "") :to-be nil)))
 
+(describe "cider-eldoc--use-lookup-p"
+  (before-each
+    (spy-on 'cider-eldoc--use-info-view-p :and-return-value nil))
+
+  (it "is non-nil for a server with a lookup op and no eldoc op"
+    (spy-on 'cider-nrepl-op-supported-p :and-call-fake
+            (lambda (op &rest _) (equal op "lookup")))
+    (expect (cider-eldoc--use-lookup-p) :to-be-truthy))
+
+  (it "is non-nil when the lookup is done with an evaluation"
+    (with-temp-buffer
+      (spy-on 'cider-nrepl-op-supported-p :and-return-value nil)
+      (spy-on 'cider-current-repl :and-return-value (current-buffer))
+      (spy-on 'cider-eval-fallback-p :and-call-fake
+              (lambda (op &rest _) (equal op "lookup")))
+      (expect (cider-eldoc--use-lookup-p) :to-be-truthy)))
+
+  (it "is nil for a server with an eldoc op"
+    (spy-on 'cider-nrepl-op-supported-p :and-return-value t)
+    (expect (cider-eldoc--use-lookup-p) :to-be nil)))
+
 (describe "cider-eldoc--lookup-response"
   (it "makes an eldoc response out of a function"
     (let ((response (cider-eldoc--lookup-response

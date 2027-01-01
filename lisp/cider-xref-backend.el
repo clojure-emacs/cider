@@ -46,8 +46,9 @@
   (when (or
          ;; the main requirement:
          (cider-nrepl-op-supported-p "cider/ns-path" nil 'skip-ensure)
-         ;; the fallback, used for bare nrepl or babashka integrations:
-         (cider-nrepl-op-supported-p "lookup" nil 'skip-ensure))
+         ;; the fallback, used for bare nrepl or babashka integrations, and
+         ;; done with an evaluation where the server has no such op:
+         (cider-nrepl-op-available-p "lookup"))
     'cider))
 
 (cl-defmethod xref-backend-identifier-at-point ((_backend (eql cider)))
