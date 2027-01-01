@@ -42,6 +42,7 @@
 
 ### Changes
 
+- [#4294](https://github.com/clojure-emacs/cider/pull/4294): Stop treating a server of another runtime (Babashka, nbb, Basilisp, ClojureCLR, Jolt and so on) as a Clojure setup that lacks cider-nrepl: `cider-doctor` and the error for a missing op no longer point at cider-nrepl there, and the REPL banner and `cider-doctor` say when a server can't interrupt evaluations or ask for input.
 - [#4278](https://github.com/clojure-emacs/cider/pull/4278): Make `cider-find-var-file` and `cider-second-sexp-in-list` obsolete, as nothing in CIDER calls them anymore.
 - [#4276](https://github.com/clojure-emacs/cider/pull/4276): Return from a synchronous request as soon as its response is in, where every one of them, like the ones of completion and `cider-find-var`, waited some 20ms longer.
 - [#4277](https://github.com/clojure-emacs/cider/pull/4277): Ask the server only for where a symbol is defined when jumping to it, as `cider-find-var`, `xref-find-definitions` and the stacktrace buffer do, or for its name when that's all a command needs, where they got everything known of it: for a class that was all its members.

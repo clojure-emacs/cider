@@ -195,7 +195,37 @@
               ";; Connected to nREPL server - nrepl://localhost:12345
 ;; CIDER 2.0.0
 ;; Basilisp 0.5.1
-"))))
+")))
+
+  (it "says what the server can't do"
+    (with-temp-buffer
+      (setq-local nrepl-endpoint (list :host "localhost" :port "12345"))
+      (setq-local nrepl-versions (nrepl-dict "clojure.tools.nrepl" "0.1.0-alpha1"))
+      (setq-local nrepl-ops (nrepl-dict "eval" (nrepl-dict) "clone" (nrepl-dict)))
+      (spy-on 'cider-current-repl :and-return-value (current-buffer))
+      (expect (cider-repl--banner) :to-equal
+              ";; Connected to nREPL server - nrepl://localhost:12345
+;; CIDER 2.0.0, clr.tools.nrepl 0.1.0-alpha1
+;; ClojureCLR
+;; This server doesn't support interrupting evaluations and reading input
+")))
+
+  (it "says nothing about a server that has those ops"
+    (with-temp-buffer
+      (setq-local nrepl-endpoint (list :host "localhost" :port "12345"))
+      (setq-local nrepl-versions (nrepl-dict))
+      (setq-local nrepl-ops (nrepl-dict "interrupt" (nrepl-dict) "stdin" (nrepl-dict)))
+      (spy-on 'cider-current-repl :and-return-value (current-buffer))
+      (expect (cider-repl--banner) :not :to-match "doesn't support")))
+
+  (it "knows that let-go interrupts evaluations without saying so"
+    (with-temp-buffer
+      (setq-local nrepl-endpoint (list :host "localhost" :port "12345"))
+      (setq-local nrepl-versions
+                  (nrepl-dict "let-go" (nrepl-dict "major" 1 "minor" 2)))
+      (setq-local nrepl-ops (nrepl-dict "eval" (nrepl-dict) "stdin" (nrepl-dict)))
+      (spy-on 'cider-current-repl :and-return-value (current-buffer))
+      (expect (cider-repl--banner) :not :to-match "doesn't support"))))
 
 (defvar cider-testing-ansi-colors-vector
   ["black" "red3" "green3" "yellow3" "blue2"
