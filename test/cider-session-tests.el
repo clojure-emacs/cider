@@ -234,6 +234,40 @@
       (spy-on 'cider-current-repl :and-return-value (current-buffer))
       (expect (cider-runtime) :to-be 'generic))))
 
+(describe "cider--runtimes"
+  (it "gives every runtime a name and a way to recognize it"
+    (pcase-dolist (`(,runtime . ,properties) cider--runtimes)
+      (expect (cons runtime (stringp (plist-get properties :name)))
+              :to-equal (cons runtime t))
+      (expect (cons runtime (fboundp (plist-get properties :probe)))
+              :to-equal (cons runtime t))))
+
+  (it "only refers to functions that exist"
+    (pcase-dolist (`(,runtime . ,properties) cider--runtimes)
+      (dolist (property '(:version :server :platform))
+        (when-let* ((function (plist-get properties property)))
+          (expect (list runtime property (fboundp function))
+                  :to-equal (list runtime property t)))))))
+
+(describe "cider--runtime-get"
+  (it "looks a property up for the runtime of the current connection"
+    (spy-on 'cider-runtime :and-return-value 'babashka)
+    (expect (cider--runtime-get :name) :to-equal "Babashka"))
+
+  (it "is nil for a server that CIDER doesn't recognize"
+    (expect (cider--runtime-get :name 'generic) :to-be nil)))
+
+(describe "cider--runtime-description"
+  (it "has the version when the server reports one"
+    (spy-on 'cider--jolt-version :and-return-value "v0.8.37")
+    (expect (cider--runtime-description 'jolt) :to-equal "Jolt v0.8.37"))
+
+  (it "is just the name otherwise"
+    (expect (cider--runtime-description 'nbb) :to-equal "nbb"))
+
+  (it "is nil for a server that CIDER doesn't recognize"
+    (expect (cider--runtime-description 'generic) :to-be nil)))
+
 (provide 'cider-session-tests)
 
 ;;; cider-session-tests.el ends here

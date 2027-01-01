@@ -585,6 +585,41 @@
         (expect (cider--connection-info (current-buffer))
                 :to-equal "CLJ proj@localhost:1667 (ClojureCLR, clr.tools.nrepl 0.1.0-alpha1)")))))
 
+(describe "cider--set-connection-capabilities"
+  (it "takes them from what CIDER knows about the runtime"
+    (with-temp-buffer
+      (setq-local cider-repl-type 'clj)
+      (spy-on 'cider-runtime :and-return-value 'babashka)
+      (cider--set-connection-capabilities)
+      (expect cider-connection-capabilities
+              :to-equal '(babashka jvm-compilation-errors))))
+
+  (it "adds cljs for a ClojureScript REPL"
+    (with-temp-buffer
+      (setq-local cider-repl-type 'cljs)
+      (spy-on 'cider-runtime :and-return-value 'clojure)
+      (cider--set-connection-capabilities)
+      (expect cider-connection-capabilities
+              :to-equal '(clojure jvm-compilation-errors cljs))))
+
+  (it "has none for a server that CIDER doesn't recognize"
+    (with-temp-buffer
+      (setq-local cider-repl-type 'clj)
+      (spy-on 'cider-runtime :and-return-value 'generic)
+      (cider--set-connection-capabilities)
+      (expect cider-connection-capabilities :to-be nil))))
+
+(describe "cider--connection-info for nbb"
+  (it "names the runtime, which reports no version"
+    (with-temp-buffer
+      (setq-local nrepl-endpoint '(:host "localhost" :port 1337))
+      (setq-local nrepl-project-dir "proj")
+      (setq-local cider-repl-type 'cljs)
+      (setq-local nrepl-versions (nrepl-dict "nbb-nrepl" "TODO"))
+      (spy-on 'cider-current-repl :and-return-value (current-buffer))
+      (expect (cider--connection-info (current-buffer))
+              :to-equal "CLJS proj@localhost:1337 (nbb)"))))
+
 (describe "cider--connection-info for Jolt"
   (it "names the runtime and its version"
     (with-temp-buffer

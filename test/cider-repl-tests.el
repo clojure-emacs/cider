@@ -98,9 +98,10 @@
             (kill-buffer cider-repl-startup-buffer))
         (kill-buffer repl)))))
 
-(describe "cider-repl--clojure-banner"
+(describe "cider-repl--banner for Clojure"
   :var (cider-version cider-codename)
   (before-each
+    (spy-on 'cider--babashka-version :and-return-value nil)
     (spy-on 'cider--java-version :and-return-value "1.8.0_31")
     (spy-on 'cider--clojure-version :and-return-value "1.8.0")
     (spy-on 'cider--nrepl-version :and-return-value "0.5.3")
@@ -110,7 +111,7 @@
 
   (describe "when the cider package version information is available"
     (it "returns the repl banner string"
-      (expect (cider-repl--clojure-banner) :to-equal
+      (expect (cider-repl--banner) :to-equal
               ";; Connected to nREPL server - nrepl://localhost:54018
 ;; CIDER 0.12.0 (Seattle), nREPL 0.5.3
 ;; Clojure 1.8.0, Java 1.8.0_31
@@ -119,6 +120,7 @@
 (describe "cider-repl--banner"
   (before-each
     (setq nrepl-endpoint (list :host "localhost" :port "12345"))
+    (spy-on 'cider-current-repl :and-return-value (current-buffer))
     (spy-on 'cider--version :and-return-value "2.0.0"))
 
   (it "uses the Babashka banner when only a Babashka version is available"
@@ -181,7 +183,19 @@
     (expect (cider-repl--banner) :to-equal
             ";; Connected to nREPL server - nrepl://localhost:12345
 ;; CIDER 2.0.0
-")))
+"))
+
+  (it "names a runtime that has no banner of its own"
+    (with-temp-buffer
+      (setq-local nrepl-endpoint (list :host "localhost" :port "12345"))
+      (setq-local nrepl-versions
+                  (nrepl-dict "basilisp" (nrepl-dict "version-string" "0.5.1")))
+      (spy-on 'cider-current-repl :and-return-value (current-buffer))
+      (expect (cider-repl--banner) :to-equal
+              ";; Connected to nREPL server - nrepl://localhost:12345
+;; CIDER 2.0.0
+;; Basilisp 0.5.1
+"))))
 
 (defvar cider-testing-ansi-colors-vector
   ["black" "red3" "green3" "yellow3" "blue2"
