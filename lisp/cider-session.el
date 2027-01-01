@@ -335,25 +335,125 @@ ClojureCLR itself."
       (let ((version (nrepl-dict-get nrepl-versions "clojure.tools.nrepl")))
         (and (stringp version) version)))))
 
+(defun cider--nrepl-description ()
+  "Describe the nREPL server of the underlying connection, or return nil."
+  (when-let* ((version (cider--nrepl-version)))
+    (format "nREPL %s" version)))
+
+(defun cider--java-description ()
+  "Describe the Java of the underlying connection, or return nil."
+  (when-let* ((version (cider--java-version)))
+    (format "Java %s" version)))
+
+(defun cider--clojure-clr-nrepl-description ()
+  "Describe the nREPL server of the underlying ClojureCLR connection."
+  (format "clr.tools.nrepl %s" (cider--clojure-clr-nrepl-version)))
+
+(defconst cider--runtimes
+  ;; Keep Babashka ahead of Clojure: since 1.13.221 Babashka reports a
+  ;; Clojure version too, so checking Clojure first misdetects it (#4209).
+  '((babashka
+     :name "Babashka"
+     :probe cider--babashka-version
+     :version cider--babashka-version
+     :server cider--babashka-nrepl-description
+     :capabilities (babashka jvm-compilation-errors))
+    (clojure
+     :name "Clojure"
+     :probe cider--clojure-version
+     :version cider--clojure-version
+     :server cider--nrepl-description
+     :platform cider--java-description
+     :capabilities (clojure jvm-compilation-errors)
+     :cider-nrepl t)
+    (nbb
+     :name "nbb"
+     ;; What nbb reports isn't a real version number.
+     :probe cider--nbb-nrepl-version
+     :capabilities (cljs))
+    (scittle
+     :name "Scittle"
+     :probe cider--scittle-nrepl-version
+     :capabilities (cljs))
+    (let-go
+     :name "let-go"
+     :probe cider--let-go-version
+     :version cider--let-go-version
+     :capabilities (let-go))
+    (basilisp
+     :name "Basilisp"
+     :probe cider--basilisp-version
+     :version cider--basilisp-version
+     :capabilities (basilisp))
+    (clojure-clr
+     :name "ClojureCLR"
+     ;; Its server doesn't report the version of ClojureCLR itself.
+     :probe cider--clojure-clr-nrepl-version
+     :server cider--clojure-clr-nrepl-description
+     :capabilities (clojure-clr)
+     :close-stdin "(do (alter-var-root #'*in* (fn [_] (clojure.lang.LineNumberingTextReader. (System.IO.StringReader. \"\")))) nil)")
+    (jolt
+     :name "Jolt"
+     :probe cider--jolt-version
+     :version cider--jolt-version
+     :capabilities (jolt)
+     :close-stdin "(do (alter-var-root #'*in* (fn [_] (clojure.lang.LineNumberingPushbackReader. (java.io.StringReader. \"\")))) nil)"))
+  "What CIDER knows about the runtimes whose nREPL servers it recognizes.
+An alist of (RUNTIME . PROPERTIES), tried in order when a server is
+identified.  PROPERTIES is a plist with the following keys:
+
+:name - how to call the runtime in messages.
+
+:probe - a function that returns non-nil when the current connection's
+server is this runtime.
+
+:version - a function that returns the version of the runtime.  Left out
+when the server doesn't report one.
+
+:server - a function that describes the nREPL server, when it says more
+than the runtime does.
+
+:platform - a function that describes what the runtime itself runs on.
+
+:capabilities - what goes into `cider-connection-capabilities'.
+
+:cider-nrepl - non-nil when cider-nrepl can be added to the server.
+
+:close-stdin - code that replaces `*in*' with a reader that has nothing to
+read, for a server that can't ask its client for input.")
+
 (defun cider-runtime ()
   "Return the runtime of the nREPL server."
-  (cond
-   ;; Keep Babashka ahead of Clojure: since 1.13.221 Babashka reports a
-   ;; Clojure version too, so checking Clojure first misdetects it (#4209).
-   ((cider--babashka-version) 'babashka)
-   ((cider--clojure-version) 'clojure)
-   ((cider--nbb-nrepl-version) 'nbb)
-   ((cider--scittle-nrepl-version) 'scittle)
-   ((cider--let-go-version) 'let-go)
-   ((cider--basilisp-version) 'basilisp)
-   ((cider--clojure-clr-nrepl-version) 'clojure-clr)
-   ((cider--jolt-version) 'jolt)
-   (t 'generic)))
+  (or (car (seq-find (lambda (runtime)
+                       (funcall (plist-get (cdr runtime) :probe)))
+                     cider--runtimes))
+      'generic))
+
+(defun cider--runtime-get (property &optional runtime)
+  "Return PROPERTY of RUNTIME in `cider--runtimes'.
+RUNTIME defaults to the runtime of the current connection."
+  (plist-get (alist-get (or runtime (cider-runtime)) cider--runtimes) property))
+
+(defun cider--runtime-call (property &optional runtime)
+  "Call the function that's PROPERTY of RUNTIME and return its value.
+Return nil when RUNTIME has no such property.  RUNTIME defaults to the
+runtime of the current connection."
+  (when-let* ((function (cider--runtime-get property runtime)))
+    (funcall function)))
+
+(defun cider--runtime-description (&optional runtime)
+  "Return the name of RUNTIME, with its version when the server reports it.
+Return nil for a runtime that CIDER doesn't recognize.  RUNTIME defaults to
+the runtime of the current connection."
+  (let ((runtime (or runtime (cider-runtime))))
+    (when-let* ((name (cider--runtime-get :name runtime)))
+      (if-let* ((version (cider--runtime-call :version runtime)))
+          (format "%s %s" name version)
+        name))))
 
 (defun cider-runtime-clojure-p ()
   "Check if the current runtime is Clojure."
   (eq (cider-runtime) 'clojure))
-
 
 ;;; Connection Capabilities
 

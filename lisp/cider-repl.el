@@ -511,72 +511,20 @@ rather than dumped into the REPL transcript."
                  'font-lock-face 'font-lock-comment-face))))
 
 (defun cider-repl--banner ()
-  "Generate the welcome REPL buffer banner."
-  (cond
-   ;; Keep Babashka ahead of Clojure: since 1.13.221 Babashka reports a
-   ;; Clojure version too, so checking Clojure first misdetects it (#4209).
-   ((cider--babashka-version) (cider-repl--babashka-banner))
-   ((cider--clojure-version) (cider-repl--clojure-banner))
-   ((cider--clojure-clr-nrepl-version) (cider-repl--clojure-clr-banner))
-   ((cider--jolt-version) (cider-repl--jolt-banner))
-   (t (cider-repl--basic-banner))))
-
-(defun cider-repl--clojure-banner ()
-  "Generate the welcome REPL buffer banner for Clojure(Script)."
-  (format ";; Connected to nREPL server - nrepl://%s:%s
-;; CIDER %s, nREPL %s
-;; Clojure %s, Java %s
-"
-          (plist-get nrepl-endpoint :host)
-          (plist-get nrepl-endpoint :port)
-          (cider--version)
-          (cider--nrepl-version)
-          (cider--clojure-version)
-          (cider--java-version)))
-
-(defun cider-repl--babashka-banner ()
-  "Generate the welcome REPL buffer banner for Babashka."
-  (format ";; Connected to nREPL server - nrepl://%s:%s
-;; CIDER %s, %s
-;; Babashka %s
-"
-          (plist-get nrepl-endpoint :host)
-          (plist-get nrepl-endpoint :port)
-          (cider--version)
-          (cider--babashka-nrepl-description)
-          (cider--babashka-version)))
-
-(defun cider-repl--clojure-clr-banner ()
-  "Generate the welcome REPL buffer banner for ClojureCLR.
-Its nREPL server doesn't report the version of ClojureCLR."
-  (format ";; Connected to nREPL server - nrepl://%s:%s
-;; CIDER %s, clr.tools.nrepl %s
-;; ClojureCLR
-"
-          (plist-get nrepl-endpoint :host)
-          (plist-get nrepl-endpoint :port)
-          (cider--version)
-          (cider--clojure-clr-nrepl-version)))
-
-(defun cider-repl--jolt-banner ()
-  "Generate the welcome REPL buffer banner for Jolt."
-  (format ";; Connected to nREPL server - nrepl://%s:%s
-;; CIDER %s
-;; Jolt %s
-"
-          (plist-get nrepl-endpoint :host)
-          (plist-get nrepl-endpoint :port)
-          (cider--version)
-          (cider--jolt-version)))
-
-(defun cider-repl--basic-banner ()
-  "Generate a basic banner with minimal info."
-  (format ";; Connected to nREPL server - nrepl://%s:%s
-;; CIDER %s
-"
-          (plist-get nrepl-endpoint :host)
-          (plist-get nrepl-endpoint :port)
-          (cider--version)))
+  "Generate the welcome REPL buffer banner.
+It names the nREPL server and the runtime when CIDER recognizes them (see
+`cider--runtimes')."
+  (let* ((runtime (cider-runtime))
+         (server (cider--runtime-call :server runtime))
+         (runtime (delq nil (list (cider--runtime-description runtime)
+                                  (cider--runtime-call :platform runtime)))))
+    (concat
+     (format ";; Connected to nREPL server - nrepl://%s:%s\n"
+             (plist-get nrepl-endpoint :host)
+             (plist-get nrepl-endpoint :port))
+     (format ";; CIDER %s%s\n" (cider--version) (if server (concat ", " server) ""))
+     (when runtime
+       (format ";; %s\n" (string-join runtime ", "))))))
 
 (defun cider-repl--help-hint ()
   "Generate the compact help hint shown below the REPL banner.

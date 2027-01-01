@@ -33,6 +33,7 @@
 
 (require 'nrepl-client)
 (require 'cl-lib)
+(require 'subr-x)
 (require 'sesman)
 (require 'sesman-browser)
 (require 'spinner)
@@ -256,26 +257,10 @@ See `cider-connection-capabilities'."
   (with-current-buffer (or conn-buffer (current-buffer))
     (setf cider-connection-capabilities
           (append
-           (pcase (cider-runtime)
-             ('clojure '(clojure jvm-compilation-errors))
-             ('babashka '(babashka jvm-compilation-errors))
-             ('nbb '(cljs))
-             ('scittle '(cljs))
-             ('let-go '(let-go))
-             ('basilisp '(basilisp))
-             ('clojure-clr '(clojure-clr))
-             ('jolt '(jolt))
-             (_ '()))
+           (cider--runtime-get :capabilities)
            (when
                (eq cider-repl-type 'cljs)
              '(cljs))))))
-
-(defconst cider--close-stdin-code
-  '((clojure-clr . "(do (alter-var-root #'*in* (fn [_] (clojure.lang.LineNumberingTextReader. (System.IO.StringReader. \"\")))) nil)")
-    (jolt . "(do (alter-var-root #'*in* (fn [_] (clojure.lang.LineNumberingPushbackReader. (java.io.StringReader. \"\")))) nil)"))
-  "Code that replaces `*in*' with a reader that has nothing to read.
-An alist of (RUNTIME . CODE) for the runtimes whose nREPL server can't ask
-its client for input.")
 
 (declare-function cider-tooling-eval "cider-client")
 
@@ -288,7 +273,7 @@ evaluations either, a `read-line' would block the REPL for good."
   (when (and (buffer-live-p nrepl-server-buffer)
              (process-live-p (get-buffer-process nrepl-server-buffer))
              (not (cider-nrepl-op-supported-p "stdin")))
-    (when-let* ((code (alist-get (cider-runtime) cider--close-stdin-code)))
+    (when-let* ((code (cider--runtime-get :close-stdin)))
       ;; A handler from `nrepl-make-eval-handler' marks the request as
       ;; completed, so a later interrupt doesn't go after it.
       (cider-tooling-eval code (nrepl-make-eval-handler) nil (current-buffer)))))
@@ -368,38 +353,18 @@ Info contains project name, current REPL namespace, host:port endpoint and
 runtime details.  When GENERICP is non-nil, don't provide specific info
 about this buffer (like variable `cider-repl-type')."
   (with-current-buffer connection-buffer
-    ;; The project/host/port endpoint is the same regardless of runtime; only
-    ;; the trailing version detail differs.  Build the common part once and
-    ;; append the runtime-specific suffix.
     (let* ((endpoint (format "%s%s@%s:%s"
                              (if genericp "" (upcase (concat (symbol-name cider-repl-type) " ")))
                              (or (cider--project-name nrepl-project-dir) "<no project>")
                              (plist-get nrepl-endpoint :host)
                              (plist-get nrepl-endpoint :port)))
-           (runtime (cond
-                     ;; Keep Babashka ahead of Clojure: since 1.13.221
-                     ;; Babashka reports a Clojure version too, so
-                     ;; checking Clojure first misdetects it (#4209).
-                     ((cider--babashka-version)
-                      (format " (Babashka %s, %s)"
-                              (cider--babashka-version)
-                              (cider--babashka-nrepl-description)))
-                     ((cider--clojure-version)
-                      (format " (Java %s, Clojure %s, nREPL %s)"
-                              (cider--java-version)
-                              (cider--clojure-version)
-                              (cider--nrepl-version)))
-                     ((cider--let-go-version)
-                      (format " (let-go %s)" (cider--let-go-version)))
-                     ((cider--basilisp-version)
-                      (format " (Basilisp %s)" (cider--basilisp-version)))
-                     ((cider--clojure-clr-nrepl-version)
-                      (format " (ClojureCLR, clr.tools.nrepl %s)"
-                              (cider--clojure-clr-nrepl-version)))
-                     ((cider--jolt-version)
-                      (format " (Jolt %s)" (cider--jolt-version)))
-                     (t "")))
-           (info (concat endpoint runtime)))
+           (runtime (cider-runtime))
+           (runtime (delq nil (list (cider--runtime-call :platform runtime)
+                                    (cider--runtime-description runtime)
+                                    (cider--runtime-call :server runtime))))
+           (info (if runtime
+                     (format "%s (%s)" endpoint (string-join runtime ", "))
+                   endpoint)))
       (if cider-default-session
           (format "%s [default session: %s]" info cider-default-session)
         info))))
