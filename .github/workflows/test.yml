@@ -125,7 +125,7 @@ jobs:
         java-version: ${{matrix.java_version}}
 
     - name: Install Clojure Tools
-      uses: DeLaGuardo/setup-clojure@13.7.0
+      uses: DeLaGuardo/setup-clojure@13.8.0
       with:
         bb: '1.13.220'
         cli: '1.12.6.1673'
