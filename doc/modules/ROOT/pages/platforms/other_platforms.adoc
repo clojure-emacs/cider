@@ -37,4 +37,8 @@ NOTE: For `nbb` you can alternatively connect via `cider-connect-cljs`, see xref
 * Everything is treated as a Clojure connection, regardless of the underlying runtime.
 * Errors are displayed only as overlays (the dedicated CIDER error buffer isn't wired up for these connections).
 * How much functionality you get depends on how completely the runtime implements the core nREPL protocol.
+* Servers often leave out the ops that interrupt an evaluation and that pass input to running code. The REPL banner
+and `cider-doctor` say so when that's the case.
+* On let-go documentation, eldoc and jumping to definitions don't work: its server only reports the name of a var,
+and the language has no `ns-resolve` for CIDER to fall back on. It can interrupt evaluations.
 * Advanced, `cider-nrepl`-powered features (debugger, inspector, test runner, tracing, profiling, and so on) are unavailable unless the runtime bundles a compatible middleware.

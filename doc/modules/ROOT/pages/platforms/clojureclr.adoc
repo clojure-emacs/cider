@@ -18,6 +18,11 @@ To install ClojureCLR and `cljr`, run:
 
 and make sure that the folder with the .NET tools (`~/.dotnet/tools`) is on your `PATH`.
 
+NOTE: The tools look for .NET in its standard location. If they stop with "You
+must install .NET to run this application" although you have it (it happens
+with the .NET from Homebrew), point `DOTNET_ROOT` at the folder that has its
+`shared` directory, e.g. `/opt/homebrew/opt/dotnet/libexec`.
+
 TIP: `clojure-mode` doesn't know the `.cljr` extension yet. Until it does, add
 `(add-to-list 'auto-mode-alist '("\\.cljr\\'" . clojure-mode))` to your config.
 
@@ -61,13 +66,15 @@ provide:
 The rest (the test runner, the debugger, the inspector, apropos, tracing and so
 on) needs `cider-nrepl`.
 
-A few things about the server are good to know:
+== Limitations
 
 * It can't interrupt an evaluation, so `cider-interrupt` has nothing to offer and
 a runaway evaluation means restarting the REPL.
 * It can't ask CIDER for input. Code that reads from `+*in*+` gets no input in a
 REPL started with jack-in (`read-line` returns `nil`), and reads the terminal of
 the server when you started it yourself.
+* Completion matches the text anywhere in a name, so its candidates are a looser
+set than what you get with Clojure.
 * The source of `clojure.core` and the other namespaces that ship inside the
 ClojureCLR assemblies can't be visited.
 

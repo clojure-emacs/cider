@@ -49,6 +49,26 @@ and connect to it afterward using `M-x cider-connect`.
 
 To see available options, type `basilisp nrepl-server -h` in a shell prompt.
 
+== What works
+
+Basilisp's nREPL server has completion and its own `info` and `eldoc` ops, so
+completion, documentation, eldoc and jumping to definitions work. Macroexpansion, the namespace browser and dynamic
+syntax highlighting come from CIDER's
+xref:platforms/overview.adoc#what-works-without-cider-nrepl[stand-ins for the missing middleware].
+
+== Limitations
+
+* The server can't interrupt an evaluation, so a runaway evaluation means
+restarting the REPL.
+* It can't ask CIDER for input. Code that reads from `+*in*+` gets none
+(`read-line` returns an empty string).
+* A failed evaluation prints the Python traceback in the REPL, but the server
+doesn't mark it as failed, so CIDER doesn't show its error buffer for it.
+* Macros are reported as functions, and their argument lists start with the
+`&env` and `&form` that the compiler passes them.
+* The rest (the test runner, the debugger, the inspector, apropos, tracing and so
+on) needs `cider-nrepl`, which doesn't run on Basilisp.
+
 == Configuration
 
 The jack-in command can be configured with the following defcustoms:

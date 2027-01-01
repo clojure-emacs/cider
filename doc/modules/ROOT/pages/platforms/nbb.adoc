@@ -21,6 +21,24 @@ TIP: Set `cider-default-cljs-repl` to `nbb` (e.g. in `.dir-locals.el`) to skip t
 
 NOTE: `cider-jack-in-cljs` works with nbb projects that are using `nbb.edn`.
 
+== What works
+
+The server that comes with nbb has completion and its own `info`, `lookup`,
+`eldoc` and `macroexpand` ops, so completion, documentation, eldoc and jumping
+to the definitions in your project all work. The namespace browser and dynamic
+syntax highlighting come from CIDER's
+xref:platforms/overview.adoc#what-works-without-cider-nrepl[stand-ins for the missing middleware].
+
+== Limitations
+
+* The server can't interrupt an evaluation, so a runaway evaluation means
+restarting the REPL.
+* It can't ask CIDER for input either. That's rarely missed, as ClojureScript has no `read-line`.
+* `cider-macroexpand-all` shows nothing: nbb has no `macroexpand-all` for
+the server to call. `cider-macroexpand-1` works.
+* The rest (the test runner, the debugger, the inspector, apropos, tracing and so
+on) needs `cider-nrepl`, which doesn't run on nbb.
+
 == Configuration
 
 The jack-in command can be configured via several defcustoms:

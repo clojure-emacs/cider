@@ -83,6 +83,37 @@ NOTE: A ClojureScript REPL that's hosted by a Clojure nREPL server (shadow-cljs,
 figwheel) gets none of this without `cider-nrepl`: the code would be evaluated
 in Clojure there.
 
+== Features by runtime
+
+Here's what to expect from the runtimes CIDER knows about, with the server
+each of them comes with:
+
+[cols="3,1,1,1,1,1,1",options="header"]
+|===
+| Feature | Babashka | nbb | Basilisp | ClojureCLR | Jolt | let-go
+
+| Evaluation and loading files | yes | yes | yes | yes | yes | yes
+| Completion | yes | yes | yes | yes | yes | yes
+| Documentation and eldoc | yes | yes | yes | yes | yes | no
+| Jumping to the definitions in your project | yes | yes | yes | yes | yes | no
+| Macroexpansion | yes | partly | yes | yes | yes | yes
+| Namespace browser | yes | yes | yes | yes | yes | yes
+| Dynamic syntax highlighting | yes | yes | yes | yes | yes | yes
+| Interrupting an evaluation | yes | no | no | no | no | yes
+| Input for running code | yes | no | no | no | no | no
+| Test runner and apropos | yes | no | no | no | no | no
+| Inspector, tracing and profiling | yes | no | no | no | no | no
+|===
+
+Each runtime's page has the details. Jolt gets interrupts, input, the test
+runner and apropos with its optional
+xref:platforms/jolt.adoc#what-works[middleware library].
+
+NOTE: The table was put together with Babashka 1.13, nbb 1.6, Basilisp 0.5,
+Jolt 0.8 and ClojureCLR 1.12 with the `clr.tools.nrepl` that jack-in uses. These servers change, so
+when in doubt run kbd:[M-x] `cider-doctor`, which reports what the server
+you're connected to can and can't do.
+
 == Supported runtimes
 
 CIDER has dedicated support and documentation for the following Clojure-like runtimes:
