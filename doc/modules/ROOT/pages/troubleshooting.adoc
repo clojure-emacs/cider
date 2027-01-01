@@ -32,8 +32,8 @@ the missing ones, each with what it loses that way (completion without
 local bindings, for instance), so you can tell a feature that isn't there
 from one that does less than this manual describes.
 
-On a runtime that `cider-nrepl` doesn't run on (Babashka, nbb, Basilisp,
-ClojureCLR and so on) its absence isn't a problem to fix, so the report only
+On a runtime that `cider-nrepl` doesn't run on (nbb, Basilisp, ClojureCLR
+and so on) its absence isn't a problem to fix, so the report only
 lists what's unavailable there instead of warning about it. It does warn when
 a server can't interrupt evaluations or ask for input, as some nREPL servers
 leave those ops out. The REPL banner says so too.
