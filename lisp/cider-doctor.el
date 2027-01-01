@@ -175,6 +175,11 @@ Leftover deprecated settings are a frequent cause of upgrade surprises."
 (declare-function cider-nrepl-op-supported-p "cider-client")
 (declare-function cider-eval-fallback-p "cider-eval-fallbacks")
 (declare-function cider-runtime-clojure-p "cider-session")
+(declare-function cider-runtime "cider-session")
+(declare-function cider--runtime-get "cider-session")
+(declare-function cider--runtime-call "cider-session")
+(declare-function cider--runtime-description "cider-session")
+(declare-function cider--runtime-op-supported-p "cider-session")
 (declare-function cider--compatible-middleware-version-p "cider-connection")
 (declare-function nrepl-aux-info "nrepl-client")
 (declare-function nrepl-dict-get "nrepl-dict")
@@ -182,6 +187,7 @@ Leftover deprecated settings are a frequent cause of upgrade surprises."
 (defvar cider-minimum-clojure-version)
 (defvar cider-required-middleware-version)
 (defvar cider-launch-params)
+(defvar nrepl-ops)
 
 ;; An entry is (OP FEATURE STAND-IN LIMITS).  STAND-IN says what CIDER uses
 ;; when the server lacks OP and OP has no eval fallback (those are found in
@@ -227,36 +233,61 @@ That takes an eval fallback for OP, or STAND-IN."
   "Return non-nil when there's an active REPL to inspect."
   (ignore-errors (cider-current-repl)))
 
+(defun cider-doctor--other-runtime ()
+  "Return the name of the current REPL's runtime when cider-nrepl can't be there.
+That's a runtime CIDER recognizes and that cider-nrepl doesn't run on.  The
+checks use it to tell what's wrong from what's normal for such a server."
+  (let ((runtime (cider-runtime)))
+    (unless (cider--runtime-get :cider-nrepl runtime)
+      (cider--runtime-get :name runtime))))
+
 (defun cider-doctor--check-nrepl-version ()
-  "Check the connected nREPL server's version."
-  (if-let* ((ver (cider--nrepl-version)))
-      (if (version< ver cider-required-nrepl-version)
-          (cider-doctor--result 'error (format "nREPL %s is too old" ver)
-                                :detail (format "CIDER requires nREPL %s or newer."
-                                                cider-required-nrepl-version)
-                                :section "troubleshooting.html#warning-saying-you-have-to-use-newer-nrepl")
-        (cider-doctor--result 'ok (format "nREPL %s" ver)))
-    (cider-doctor--result 'warn "nREPL version unknown")))
+  "Check the connected nREPL server's version.
+A runtime with an nREPL server of its own gets that named, as the version
+that CIDER requires is one of nREPL itself."
+  (let ((ver (cider--nrepl-version))
+        (runtime (cider-doctor--other-runtime)))
+    (cond
+     ((and runtime (null ver))
+      (cider-doctor--result
+       'info (or (cider--runtime-call :server)
+                 (format "The nREPL server of %s" runtime))))
+     ((null ver)
+      (cider-doctor--result 'warn "nREPL version unknown"))
+     ((version< ver cider-required-nrepl-version)
+      (cider-doctor--result 'error (format "nREPL %s is too old" ver)
+                            :detail (format "CIDER requires nREPL %s or newer."
+                                            cider-required-nrepl-version)
+                            :section "troubleshooting.html#warning-saying-you-have-to-use-newer-nrepl"))
+     (t (cider-doctor--result 'ok (format "nREPL %s" ver))))))
 
 (defun cider-doctor--check-clojure-runtime ()
-  "Check the connected runtime's Clojure version."
-  (if-let* ((ver (cider--clojure-version))
-            (trunc-ver (car (split-string ver "-"))))
-      (if (version< trunc-ver cider-minimum-clojure-version)
-          (cider-doctor--result 'error (format "Clojure %s is unsupported" ver)
-                                :detail (format "Minimum supported version is %s."
-                                                cider-minimum-clojure-version)
-                                :section "basics/installation.html#prerequisites")
-        (cider-doctor--result 'ok (format "Clojure %s" ver)))
-    (cider-doctor--result 'info "Clojure version unknown (non-JVM runtime?)")))
+  "Check the connected runtime, and the version of Clojure when that's it."
+  (if (cider-doctor--other-runtime)
+      (cider-doctor--result 'ok (cider--runtime-description))
+    (if-let* ((ver (cider--clojure-version))
+              (trunc-ver (car (split-string ver "-"))))
+        (if (version< trunc-ver cider-minimum-clojure-version)
+            (cider-doctor--result 'error (format "Clojure %s is unsupported" ver)
+                                  :detail (format "Minimum supported version is %s."
+                                                  cider-minimum-clojure-version)
+                                  :section "basics/installation.html#prerequisites")
+          (cider-doctor--result 'ok (format "Clojure %s" ver)))
+      (cider-doctor--result 'info "Clojure version unknown (non-JVM runtime?)"))))
 
 (defun cider-doctor--check-middleware ()
   "Check that cider-nrepl is present and version-compatible.
 Reuses `cider--compatible-middleware-version-p' so the doctor and the
-connection-time warning agree on what \"compatible\" means."
+connection-time warning agree on what \"compatible\" means.  Its absence
+is no problem on a runtime that it doesn't run on."
   (let* ((info (nrepl-aux-info "cider-version" (cider-current-repl)))
-         (ver (and info (nrepl-dict-get info "version-string"))))
+         (ver (and info (nrepl-dict-get info "version-string")))
+         (runtime (cider-doctor--other-runtime)))
     (cond
+     (runtime
+      (cider-doctor--result
+       'info (format "cider-nrepl doesn't run on %s" runtime)
+       :detail "CIDER uses the ops of the server and evaluations in place of the rest (see below)."))
      ((null ver)
       (cider-doctor--result 'warn "cider-nrepl middleware not detected"
                             :detail "The features that need it are unavailable, and some others do less (see below)."
@@ -267,6 +298,22 @@ connection-time warning agree on what \"compatible\" means."
                                             (cider--version) cider-required-middleware-version)
                             :section "troubleshooting.html#cider-complains-of-the-cider-nrepl-version"))
      (t (cider-doctor--result 'ok (format "cider-nrepl %s" ver))))))
+
+(defun cider-doctor--check-core-ops ()
+  "Check for the ops of nREPL itself that some of its implementations lack.
+Return a list of results, empty when the server didn't describe itself."
+  (with-current-buffer (cider-current-repl)
+    (when nrepl-ops
+      (delq nil
+            (list
+             (unless (cider--runtime-op-supported-p "interrupt")
+               (cider-doctor--result
+                'warn "The server can't interrupt evaluations"
+                :detail "An evaluation that doesn't end keeps its REPL busy until the server is restarted."))
+             (unless (cider--runtime-op-supported-p "stdin")
+               (cider-doctor--result
+                'warn "The server can't ask for input"
+                :detail "Code that reads the standard input gets nothing to read, or waits forever.")))))))
 
 (defun cider-doctor--check-startup ()
   "Report how the current REPL was started.
@@ -289,6 +336,7 @@ names the affected feature.  A feature CIDER keeps going without its op is
 reported apart from those, with what it loses that way.  Return a list of
 results."
   (let ((repl (cider-current-repl))
+        (runtime (cider-doctor--other-runtime))
         missing reduced)
     (pcase-dolist (`(,op ,feature ,stand-in ,limits) cider-doctor--expected-ops)
       (unless (cider-nrepl-op-supported-p op repl 'skip-ensure)
@@ -300,16 +348,23 @@ results."
     (or (delq nil
               (list
                (when missing
-                 (cider-doctor--result
-                  'warn (format "%d expected op(s) unavailable" (length missing))
-                  :detail (mapconcat #'identity (nreverse missing) ", ")
-                  :hint "These need cider-nrepl, or a newer version of it."
-                  :section "troubleshooting.html#cider-complains-of-the-cider-nrepl-version"))
+                 (if runtime
+                     (cider-doctor--result
+                      'info (format "%d cider-nrepl feature(s) unavailable on %s"
+                                    (length missing) runtime)
+                      :detail (mapconcat #'identity (nreverse missing) ", "))
+                   (cider-doctor--result
+                    'warn (format "%d expected op(s) unavailable" (length missing))
+                    :detail (mapconcat #'identity (nreverse missing) ", ")
+                    :hint "These need cider-nrepl, or a newer version of it."
+                    :section "troubleshooting.html#cider-complains-of-the-cider-nrepl-version")))
                (when reduced
                  (cider-doctor--result
                   'info (format "%d feature(s) working without their cider-nrepl op" (length reduced))
                   :detail (nreverse reduced)
-                  :hint "They do less than the manual describes; cider-nrepl has the full versions."))))
+                  :hint (if runtime
+                            "They do less than the manual describes."
+                          "They do less than the manual describes; cider-nrepl has the full versions.")))))
         (list (cider-doctor--result 'ok "All probed middleware ops available")))))
 
 (defun cider-doctor--run-checks (checks)
@@ -326,6 +381,7 @@ A check returns a single result or a list of them."
                               cider-doctor--check-middleware
                               cider-doctor--check-startup
                               cider-doctor--check-clojure-runtime
+                              cider-doctor--check-core-ops
                               cider-doctor--check-ops)))
 
 ;;; Assembly and rendering

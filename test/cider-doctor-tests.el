@@ -122,6 +122,22 @@
               :to-be-truthy))))
 
 (describe "cider-doctor--check-nrepl-version"
+  (before-each
+    (spy-on 'cider-runtime :and-return-value 'clojure))
+
+  (it "still checks the nREPL that another runtime ships"
+    (spy-on 'cider-runtime :and-return-value 'babashka)
+    (spy-on 'cider--nrepl-version :and-return-value "0.5.0")
+    (expect (plist-get (cider-doctor--check-nrepl-version) :status) :to-be 'error))
+
+  (it "names the nREPL server of a runtime that has its own"
+    (spy-on 'cider-runtime :and-return-value 'clojure-clr)
+    (spy-on 'cider--nrepl-version :and-return-value nil)
+    (spy-on 'cider--clojure-clr-nrepl-version :and-return-value "0.1.0-alpha1")
+    (let ((result (cider-doctor--check-nrepl-version)))
+      (expect (plist-get result :status) :to-be 'info)
+      (expect (plist-get result :label) :to-equal "clr.tools.nrepl 0.1.0-alpha1")))
+
   (it "errors on an nREPL older than the required version"
     (spy-on 'cider--nrepl-version :and-return-value "0.5.0")
     (expect (plist-get (cider-doctor--check-nrepl-version) :status) :to-be 'error))
@@ -131,6 +147,21 @@
     (expect (plist-get (cider-doctor--check-nrepl-version) :status) :to-be 'ok)))
 
 (describe "cider-doctor--check-clojure-runtime"
+  (before-each
+    (spy-on 'cider-runtime :and-return-value 'clojure))
+
+  (it "names another runtime that CIDER recognizes"
+    (spy-on 'cider-runtime :and-return-value 'jolt)
+    (spy-on 'cider--jolt-version :and-return-value "v0.8.37")
+    (let ((result (cider-doctor--check-clojure-runtime)))
+      (expect (plist-get result :status) :to-be 'ok)
+      (expect (plist-get result :label) :to-equal "Jolt v0.8.37")))
+
+  (it "doesn't know what to make of a server it doesn't recognize"
+    (spy-on 'cider-runtime :and-return-value 'generic)
+    (spy-on 'cider--clojure-version :and-return-value nil)
+    (expect (plist-get (cider-doctor--check-clojure-runtime) :status) :to-be 'info))
+
   (it "errors on an unsupported Clojure version"
     (spy-on 'cider--clojure-version :and-return-value "1.9.0")
     (expect (plist-get (cider-doctor--check-clojure-runtime) :status) :to-be 'error))
@@ -145,6 +176,23 @@
             :to-equal "Clojure 1.13.0-alpha6")))
 
 (describe "cider-doctor--check-middleware"
+  (before-each
+    (spy-on 'cider-runtime :and-return-value 'clojure))
+
+  (it "doesn't warn on a runtime that cider-nrepl doesn't run on"
+    (spy-on 'cider-runtime :and-return-value 'babashka)
+    (spy-on 'cider-current-repl :and-return-value nil)
+    (spy-on 'nrepl-aux-info :and-return-value nil)
+    (let ((result (cider-doctor--check-middleware)))
+      (expect (plist-get result :status) :to-be 'info)
+      (expect (plist-get result :label) :to-match "Babashka")))
+
+  (it "still warns on a server it doesn't recognize"
+    (spy-on 'cider-runtime :and-return-value 'generic)
+    (spy-on 'cider-current-repl :and-return-value nil)
+    (spy-on 'nrepl-aux-info :and-return-value nil)
+    (expect (plist-get (cider-doctor--check-middleware) :status) :to-be 'warn))
+
   (it "warns when no cider-nrepl version is reported"
     (spy-on 'cider-current-repl :and-return-value nil)
     (spy-on 'nrepl-aux-info :and-return-value nil)
@@ -179,7 +227,45 @@
         (expect (plist-get result :status) :to-be 'info)
         (expect (plist-get result :label) :to-match "external nREPL server")))))
 
+(describe "cider-doctor--check-core-ops"
+  (it "warns about a server that can't interrupt or ask for input"
+    (with-temp-buffer
+      (setq-local nrepl-ops (nrepl-dict "eval" (nrepl-dict)))
+      (spy-on 'cider-current-repl :and-return-value (current-buffer))
+      (spy-on 'cider-runtime :and-return-value 'clojure-clr)
+      (let ((results (cider-doctor--check-core-ops)))
+        (expect (mapcar (lambda (r) (plist-get r :status)) results)
+                :to-equal '(warn warn))
+        (expect (plist-get (car results) :label) :to-match "interrupt"))))
+
+  (it "has nothing to say about a server with both ops"
+    (with-temp-buffer
+      (setq-local nrepl-ops (nrepl-dict "interrupt" (nrepl-dict) "stdin" (nrepl-dict)))
+      (spy-on 'cider-current-repl :and-return-value (current-buffer))
+      (spy-on 'cider-runtime :and-return-value 'clojure)
+      (expect (cider-doctor--check-core-ops) :to-be nil)))
+
+  (it "has nothing to say about a server that didn't describe itself"
+    (with-temp-buffer
+      (spy-on 'cider-current-repl :and-return-value (current-buffer))
+      (spy-on 'cider-runtime :and-return-value 'generic)
+      (expect (cider-doctor--check-core-ops) :to-be nil))))
+
 (describe "cider-doctor--check-ops"
+  (before-each
+    (spy-on 'cider-runtime :and-return-value 'clojure))
+
+  (it "doesn't warn about missing ops on a runtime that cider-nrepl doesn't run on"
+    (spy-on 'cider-runtime :and-return-value 'basilisp)
+    (spy-on 'cider-current-repl :and-return-value nil)
+    (spy-on 'cider-eval-fallback-p :and-return-value nil)
+    (spy-on 'cider-nrepl-op-supported-p :and-return-value nil)
+    (let ((results (cider-doctor--check-ops)))
+      (expect (seq-some (lambda (r) (eq (plist-get r :status) 'warn)) results)
+              :to-be nil)
+      (expect (plist-get (car results) :label) :to-match "unavailable on Basilisp")
+      (expect (plist-get (car results) :hint) :to-be nil)))
+
   (it "is ok when every probed op is supported"
     (spy-on 'cider-current-repl :and-return-value nil)
     (spy-on 'cider-nrepl-op-supported-p :and-return-value t)

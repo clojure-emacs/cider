@@ -510,21 +510,36 @@ rather than dumped into the REPL transcript."
      (propertize (format ";; ClojureScript REPL: %s\n" cljs-repl-type)
                  'font-lock-face 'font-lock-comment-face))))
 
+(defun cider-repl--unsupported-features ()
+  "Return what the server of the current REPL can't do, as a list of strings.
+That's about the ops of nREPL itself that some of its other implementations
+leave out, and nil when the server didn't describe itself."
+  (when nrepl-ops
+    (delq nil
+          (list (unless (cider--runtime-op-supported-p "interrupt")
+                  "interrupting evaluations")
+                (unless (cider--runtime-op-supported-p "stdin")
+                  "reading input")))))
+
 (defun cider-repl--banner ()
   "Generate the welcome REPL buffer banner.
 It names the nREPL server and the runtime when CIDER recognizes them (see
-`cider--runtimes')."
+`cider--runtimes'), and says what the server can't do."
   (let* ((runtime (cider-runtime))
          (server (cider--runtime-call :server runtime))
          (runtime (delq nil (list (cider--runtime-description runtime)
-                                  (cider--runtime-call :platform runtime)))))
+                                  (cider--runtime-call :platform runtime))))
+         (unsupported (cider-repl--unsupported-features)))
     (concat
      (format ";; Connected to nREPL server - nrepl://%s:%s\n"
              (plist-get nrepl-endpoint :host)
              (plist-get nrepl-endpoint :port))
      (format ";; CIDER %s%s\n" (cider--version) (if server (concat ", " server) ""))
      (when runtime
-       (format ";; %s\n" (string-join runtime ", "))))))
+       (format ";; %s\n" (string-join runtime ", ")))
+     (when unsupported
+       (format ";; This server doesn't support %s\n"
+               (string-join unsupported " and "))))))
 
 (defun cider-repl--help-hint ()
   "Generate the compact help hint shown below the REPL banner.

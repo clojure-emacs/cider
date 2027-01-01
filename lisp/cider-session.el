@@ -379,7 +379,9 @@ ClojureCLR itself."
      :name "let-go"
      :probe cider--let-go-version
      :version cider--let-go-version
-     :capabilities (let-go))
+     :capabilities (let-go)
+     ;; Its server interrupts evaluations without saying that it can.
+     :unadvertised-ops ("interrupt"))
     (basilisp
      :name "Basilisp"
      :probe cider--basilisp-version
@@ -419,6 +421,9 @@ than the runtime does.
 
 :cider-nrepl - non-nil when cider-nrepl can be added to the server.
 
+:unadvertised-ops - nREPL ops the server has, yet leaves out of what it
+says it supports.
+
 :close-stdin - code that replaces `*in*' with a reader that has nothing to
 read, for a server that can't ask its client for input.")
 
@@ -454,6 +459,14 @@ the runtime of the current connection."
 (defun cider-runtime-clojure-p ()
   "Check if the current runtime is Clojure."
   (eq (cider-runtime) 'clojure))
+
+(defun cider--runtime-op-supported-p (op)
+  "Return non-nil when the current connection's server has the nREPL OP.
+Unlike `cider-nrepl-op-supported-p' it knows the ops that a server has
+without saying so."
+  (or (and nrepl-ops (nrepl-dict-contains nrepl-ops op))
+      (member op (cider--runtime-get :unadvertised-ops))))
+
 
 ;;; Connection Capabilities
 
