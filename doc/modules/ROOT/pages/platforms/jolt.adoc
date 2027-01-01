@@ -53,8 +53,8 @@ up.
 The server that's built into Jolt has only the basic ops: evaluation, loading
 files and completion. On top of them you get CIDER's
 xref:platforms/overview.adoc#what-works-without-cider-nrepl[stand-ins for the missing middleware]:
-macroexpansion, the namespace browser and dynamic font-locking. There's no
-documentation lookup, eldoc or jumping to definitions, the server can't
+documentation, eldoc, jumping to the definitions in your project,
+macroexpansion, the namespace browser and dynamic font-locking. The server can't
 interrupt an evaluation, and code that reads from `+*in*+` gets no input.
 
 Most of the rest comes with https://github.com/jolt-lang/nrepl[jolt-lang/nrepl],
@@ -69,7 +69,7 @@ ops. Add it to your `deps.edn`:
                     cider.nrepl/cider-middleware]}
 ----
 
-With it documentation, eldoc, jumping to definitions, apropos, the test runner,
+With it apropos, the test runner,
 stacktraces in the error buffer, interrupts and
 xref:usage/code_evaluation.adoc#reading-input-from-running-code[input for running code]
 all work.

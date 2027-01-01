@@ -779,7 +779,7 @@ doesn't know of KEYS, like a cider-nrepl older than 0.66.0-alpha4, returns every
   (when (and var (not (string= var "")))
     (let ((var-info (cond
                      ((cider-nrepl-op-supported-p "cider/info") (cider-info-request :sym var :context (cider-completion-get-context t) :keys keys))
-                     ((cider-nrepl-op-supported-p "lookup") (cider-sync-request:lookup var)))))
+                     ((cider-nrepl-op-available-p "lookup") (cider-sync-request:lookup var)))))
       (if all var-info (cider--var-choice var-info)))))
 
 (defun cider-member-info (class member &optional keys)

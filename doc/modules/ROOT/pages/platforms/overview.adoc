@@ -58,6 +58,8 @@ nothing but evaluation. When the server lacks the op behind one of them, CIDER
 evaluates a bit of Clojure of its own to get the answer:
 
 * xref:config/syntax_highlighting.adoc[dynamic syntax highlighting] and dynamic indentation
+* documentation, eldoc and jumping to the definition of a var (`cider-doc`,
+  `cider-find-var`), on a server that has neither an `info` nor a `lookup` op
 * macroexpansion (`cider-macroexpand-1`, `cider-macroexpand-all`)
 * undefining vars (`cider-undef`, `cider-undef-all`)
 * the namespace browser (`cider-browse-ns`, `cider-browse-ns-all`)
@@ -69,7 +71,9 @@ work with plain Clojure nREPL servers, nbb, Basilisp, let-go, ClojureCLR and
 Jolt. If a runtime can't evaluate it, CIDER stops trying for that connection
 and reports the command as needing `cider-nrepl`, as it did before.
 
-The results are plainer than what `cider-nrepl` gives you. A macroexpansion
+The results are plainer than what `cider-nrepl` gives you. Looking a symbol up
+only finds vars, so special forms and classes have no documentation, and it
+can't be done on let-go, which has no way to resolve a symbol. A macroexpansion
 shows every symbol the way the expander left it, whatever
 `cider-macroexpansion-display-namespaces` says, and it's only pretty-printed
 when the runtime has `clojure.pprint`. Undefining everything in a namespace

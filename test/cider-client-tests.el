@@ -70,10 +70,21 @@
               "name" "str"
               "doc" "stub"))
     (spy-on 'cider-nrepl-op-supported-p :and-call-fake
-            (lambda (op &optional conn)
+            (lambda (op &rest _)
               (string= op "lookup")))
     (expect (nrepl-dict-get (cider-var-info "str") "doc")
             :to-equal "stub"))
+
+  (it "looks the var up with an evaluation on a server without either op"
+    (with-temp-buffer
+      (spy-on 'cider-sync-request:lookup :and-return-value
+              '(dict "ns" "clojure.core" "name" "str" "doc" "stub"))
+      (spy-on 'cider-nrepl-op-supported-p :and-return-value nil)
+      (spy-on 'cider-current-repl :and-return-value (current-buffer))
+      (spy-on 'cider-eval-fallback-p :and-call-fake
+              (lambda (op &rest _) (string= op "lookup")))
+      (expect (nrepl-dict-get (cider-var-info "str") "doc")
+              :to-equal "stub")))
 
   (it "returns nil in the absence of the info and lookup middleware"
     (spy-on 'cider-nrepl-op-supported-p :and-return-value nil)
@@ -1338,6 +1349,30 @@
         (expect (nrepl-dict-get (car responses) "status") :to-equal '("done"))))))
 
 (describe "the eval fallbacks' code"
+  (it "looks a symbol up in the namespace of the request"
+    (let ((code (cider--eval-fallback:lookup '("op" "lookup" "sym" "str/join" "ns" "my.ns"))))
+      (expect code :to-match (regexp-quote "sym (symbol \"str/join\")"))
+      (expect code :to-match (regexp-quote "(find-ns (symbol \"my.ns\"))"))))
+
+  (it "passes what's at point as a string, as it needn't be readable"
+    (let* ((sym "a\"b)")
+           (code (cider--eval-fallback:lookup (list "op" "lookup" "sym" sym "ns" "user"))))
+      (expect code :to-match (regexp-quote (format "sym (symbol %S)" sym)))))
+
+  (it "leaves a line and a column numbers, for the commands that jump to them"
+    (expect (cider--eval-fallback:lookup '("op" "lookup" "sym" "str" "ns" "user"))
+            :to-match (regexp-quote "(if (integer? x) (str x) (q x))"))
+    ;; which is how they come out of the response
+    (let ((response (nrepl-dict "value" (prin1-to-string "(dict \"info\" (dict \"line\" 3 \"name\" \"str\"))"))))
+      (expect (nrepl-dict-get (nrepl-dict-get (cider--eval-fallback-response "lookup" nil response)
+                                              "info")
+                              "line")
+              :to-equal 3)))
+
+  (it "has code for a lookup that names no symbol or namespace"
+    (expect (cider--eval-fallback:lookup '("op" "lookup"))
+            :to-match (regexp-quote "sym (symbol \"\")")))
+
   (it "expands with the expander the request asks for"
     (expect (cider--eval-fallback:macroexpand '("expander" "macroexpand" "code" "(a)"))
             :to-match (regexp-quote "expand macroexpand]"))
