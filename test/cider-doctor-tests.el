@@ -180,12 +180,21 @@
     (spy-on 'cider-runtime :and-return-value 'clojure))
 
   (it "doesn't warn on a runtime that cider-nrepl doesn't run on"
-    (spy-on 'cider-runtime :and-return-value 'babashka)
+    (spy-on 'cider-runtime :and-return-value 'basilisp)
     (spy-on 'cider-current-repl :and-return-value nil)
     (spy-on 'nrepl-aux-info :and-return-value nil)
     (let ((result (cider-doctor--check-middleware)))
       (expect (plist-get result :status) :to-be 'info)
-      (expect (plist-get result :label) :to-match "Babashka")))
+      (expect (plist-get result :label) :to-match "Basilisp")))
+
+  (it "reports the cider-nrepl that such a runtime has anyway"
+    (spy-on 'cider-runtime :and-return-value 'babashka)
+    (spy-on 'cider-current-repl :and-return-value nil)
+    (spy-on 'nrepl-aux-info :and-return-value
+            (nrepl-dict "version-string" cider-required-middleware-version))
+    (let ((result (cider-doctor--check-middleware)))
+      (expect (plist-get result :status) :to-be 'ok)
+      (expect (plist-get result :label) :to-match "cider-nrepl")))
 
   (it "still warns on a server it doesn't recognize"
     (spy-on 'cider-runtime :and-return-value 'generic)

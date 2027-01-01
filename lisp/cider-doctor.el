@@ -279,12 +279,13 @@ that CIDER requires is one of nREPL itself."
   "Check that cider-nrepl is present and version-compatible.
 Reuses `cider--compatible-middleware-version-p' so the doctor and the
 connection-time warning agree on what \"compatible\" means.  Its absence
-is no problem on a runtime that it doesn't run on."
+is no problem on a runtime that it doesn't run on, and one that bundles
+it anyway (a recent Babashka) is checked like Clojure."
   (let* ((info (nrepl-aux-info "cider-version" (cider-current-repl)))
          (ver (and info (nrepl-dict-get info "version-string")))
          (runtime (cider-doctor--other-runtime)))
     (cond
-     (runtime
+     ((and runtime (null ver))
       (cider-doctor--result
        'info (format "cider-nrepl doesn't run on %s" runtime)
        :detail "CIDER uses the ops of the server and evaluations in place of the rest (see below)."))
