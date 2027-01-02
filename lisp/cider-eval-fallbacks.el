@@ -324,8 +324,12 @@ the expansion fails."
     (if expand
       (let [form (expand '%s)
             text (if pp (with-out-str (pp form)) (pr-str form))
-            end (dec (count text))]
-        (dict [(q \"expansion\") (q (if (= \"\\n\" (subs text end)) (subs text 0 end) text))]))
+            ;; The pretty-printer ends its output with a line break, which
+            ;; is two characters on Windows with some runtimes.
+            chop (fn [s c]
+                   (let [end (dec (count s))]
+                     (if (and (>= end 0) (= c (subs s end))) (subs s 0 end) s)))]
+        (dict [(q \"expansion\") (q (chop (chop text \"\\n\") \"\\r\"))]))
       (dict [(q \"status\") (lst [(q \"macroexpand-error\")])]))))"
           (pcase (cider-plist-get request "expander")
             ("macroexpand-all" "(resolve 'clojure.walk/macroexpand-all)")
