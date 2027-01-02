@@ -163,6 +163,15 @@ Run integration tests with:
  # Or:
  $ make test-integration
 
+The integration tests start real nREPL servers, so they need the tools they
+jack in with (`clojure`, `lein`, `bb`, `nbb`, `basilisp` and so on). Those in
+`runtime-features-tests.el` check what CIDER offers on the runtimes other than
+Clojure, and each of them is skipped when its runtime isn't installed. CI has
+Babashka, nbb and Basilisp; with `cljr` and `jolt` on your `PATH` the same
+file covers ClojureCLR and Jolt too:
+
+ $ eldev[.bat] -p test --test-type integration runtime-features-tests.el
+
 or all tests with:
 
  $ eldev[.bat] test --test-type all
