@@ -426,7 +426,8 @@ All of this needs an nREPL server that asks its client for input. nREPL itself
 does, on Clojure, and so do Babashka and Jolt with its nREPL middleware library.
 The servers of nbb, Basilisp, let-go and ClojureCLR don't, and neither does the
 one that's built into Jolt: there `read-line` either isn't there or returns right
-away with nothing. On ClojureCLR and Jolt that holds for a server CIDER started.
+away with nothing, or on Basilisp fails with an error. On Basilisp, ClojureCLR and Jolt
+that holds for a server CIDER started.
 One you started yourself reads from its own terminal.
 
 == Configuration
