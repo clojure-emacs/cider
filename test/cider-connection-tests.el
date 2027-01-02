@@ -666,6 +666,13 @@
       (cider--close-server-stdin)
       (expect 'cider-tooling-eval :to-have-been-called-times 1)))
 
+  (it "closes the standard input of a Basilisp server"
+    (with-temp-buffer
+      (setq-local nrepl-server-buffer (current-buffer))
+      (spy-on 'cider-runtime :and-return-value 'basilisp)
+      (cider--close-server-stdin)
+      (expect 'cider-tooling-eval :to-have-been-called-times 1)))
+
   (it "leaves a server alone that someone else started"
     (with-temp-buffer
       (setq-local nrepl-server-buffer nil)

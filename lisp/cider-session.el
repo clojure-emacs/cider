@@ -386,7 +386,8 @@ ClojureCLR itself."
      :name "Basilisp"
      :probe cider--basilisp-version
      :version cider--basilisp-version
-     :capabilities (basilisp))
+     :capabilities (basilisp)
+     :close-stdin "(do (import io) (alter-var-root (var *in*) (fn [_] (doto (io/StringIO \"\") (.close)))) nil)")
     (clojure-clr
      :name "ClojureCLR"
      ;; Its server doesn't report the version of ClojureCLR itself.
